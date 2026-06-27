@@ -1,0 +1,63 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  type Priority,
+  type RecentWorkspace,
+  type WorkspaceFileV1,
+} from "../types/workspace";
+
+export type OpenWorkspaceResult = {
+  workspacePath: string;
+  workspace: WorkspaceFileV1;
+  discoveredDirectories: string[];
+  created: boolean;
+};
+
+export type WorkspaceMutationResult = {
+  workspace: WorkspaceFileV1;
+  discoveredDirectories: string[];
+};
+
+export function getRecentWorkspaces() {
+  return invoke<RecentWorkspace[]>("get_recent_workspaces");
+}
+
+export function openWorkspace(path: string) {
+  return invoke<OpenWorkspaceResult>("open_workspace", { path });
+}
+
+export function saveWorkspace(path: string, workspace: WorkspaceFileV1) {
+  return invoke<void>("save_workspace", { path, workspace });
+}
+
+export function importDirectory(path: string, directoryName: string) {
+  return invoke<WorkspaceMutationResult>("import_directory", {
+    path,
+    directoryName,
+  });
+}
+
+export function ignoreDirectory(path: string, directoryName: string) {
+  return invoke<WorkspaceMutationResult>("ignore_directory", {
+    path,
+    directoryName,
+  });
+}
+
+export function unignoreDirectory(path: string, directoryName: string) {
+  return invoke<WorkspaceMutationResult>("unignore_directory", {
+    path,
+    directoryName,
+  });
+}
+
+export type CreateProjectInput = {
+  title: string;
+  description: string;
+  dueDate: string | null;
+  priority: Priority | null;
+  tags: string[];
+};
+
+export function createProject(path: string, input: CreateProjectInput) {
+  return invoke<WorkspaceMutationResult>("create_project", { path, input });
+}

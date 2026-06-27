@@ -1,50 +1,49 @@
 import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { AppShell } from "./app/AppShell";
+import { type AppView, navigationItems } from "./app/navigation";
+import { LaunchView } from "./features/workspace/LaunchView";
+import { type WorkspaceFileV1 } from "./types/workspace";
 import "./App.css";
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+  const [activeView, setActiveView] = useState<AppView>("board");
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
+    null,
+  );
+  const [workspacePath, setWorkspacePath] = useState<string | null>(null);
+  const [workspace, setWorkspace] = useState<WorkspaceFileV1 | null>(null);
+  const [discoveredDirectories, setDiscoveredDirectories] = useState<string[]>(
+    [],
+  );
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
+  if (!workspacePath || !workspace) {
+    return (
+      <LaunchView
+        onWorkspaceOpened={(openedPath, openedWorkspace) => {
+          setWorkspacePath(openedPath);
+          setWorkspace(openedWorkspace);
+        }}
+        onWorkspaceReconciled={setDiscoveredDirectories}
+      />
+    );
   }
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+    <AppShell
+      activeView={activeView}
+      navigationItems={navigationItems}
+      onNavigate={setActiveView}
+      discoveredDirectories={discoveredDirectories}
+      onDiscoveredDirectoriesChanged={setDiscoveredDirectories}
+      onProjectSelected={(projectId) => {
+        setSelectedProjectId(projectId);
+        setActiveView("projectDetail");
+      }}
+      onWorkspaceChanged={setWorkspace}
+      selectedProjectId={selectedProjectId}
+      workspace={workspace}
+      workspacePath={workspacePath}
+    />
   );
 }
 
