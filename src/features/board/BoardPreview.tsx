@@ -117,7 +117,7 @@ function BoardSwimlane({
   );
 }
 
-function ProjectCard({
+export function ProjectCard({
   onOpenProject,
   project,
 }: {

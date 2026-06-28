@@ -7,6 +7,8 @@ import "./App.css";
 
 function App() {
   const [activeView, setActiveView] = useState<AppView>("board");
+  const [detailReturnView, setDetailReturnView] = useState<AppView>("board");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     null,
   );
@@ -36,9 +38,13 @@ function App() {
       discoveredDirectories={discoveredDirectories}
       onDiscoveredDirectoriesChanged={setDiscoveredDirectories}
       onProjectSelected={(projectId) => {
+        setDetailReturnView(activeView);
         setSelectedProjectId(projectId);
         setActiveView("projectDetail");
       }}
+      detailReturnView={detailReturnView}
+      searchQuery={searchQuery}
+      onSearchQueryChanged={setSearchQuery}
       onWorkspaceChanged={setWorkspace}
       selectedProjectId={selectedProjectId}
       workspace={workspace}

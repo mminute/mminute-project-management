@@ -43,6 +43,8 @@ export function ProjectDetailView({
   const [priority, setPriority] = useState<Priority | "">(
     project.priority ?? "",
   );
+  const [locationId, setLocationId] = useState(project.locationId);
+  const [swimlaneId, setSwimlaneId] = useState(project.swimlaneId);
   const [tags, setTags] = useState(project.tags.join(", "));
   const [checklist, setChecklist] = useState<ChecklistItem[]>(
     project.checklist,
@@ -175,7 +177,16 @@ export function ProjectDetailView({
     }, 700);
 
     return () => window.clearTimeout(autosaveTimer);
-  }, [description, dueDate, priority, tags, checklist, blockerProjectIds]);
+  }, [
+    description,
+    dueDate,
+    priority,
+    locationId,
+    swimlaneId,
+    tags,
+    checklist,
+    blockerProjectIds,
+  ]);
 
   function buildUpdatedWorkspace(titleOverride?: string) {
     return {
@@ -188,6 +199,8 @@ export function ProjectDetailView({
               description,
               dueDate: dueDate || null,
               priority: priority || null,
+              locationId,
+              swimlaneId,
               tags: parseTags(tags),
               checklist,
               blockerProjectIds,
@@ -448,6 +461,45 @@ export function ProjectDetailView({
               {priorityOptions.map((option) => (
                 <option key={option} value={option}>
                   {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="form-grid">
+          <label className="field">
+            <span>Location</span>
+            <select
+              value={locationId}
+              onChange={(event) => setLocationId(event.currentTarget.value)}
+            >
+              <optgroup label="Board columns">
+                {workspace.columns.map((column) => (
+                  <option key={column.id} value={column.id}>
+                    {column.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Other views">
+                {workspace.systemLocations.map((systemLocation) => (
+                  <option key={systemLocation.id} value={systemLocation.id}>
+                    {systemLocation.label}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+
+          <label className="field">
+            <span>Swimlane</span>
+            <select
+              value={swimlaneId}
+              onChange={(event) => setSwimlaneId(event.currentTarget.value)}
+            >
+              {workspace.swimlanes.map((swimlane) => (
+                <option key={swimlane.id} value={swimlane.id}>
+                  {swimlane.label || "Default swimlane"}
                 </option>
               ))}
             </select>

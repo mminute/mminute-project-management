@@ -1,7 +1,12 @@
 import { BoardPreview } from "../features/board/BoardPreview";
 import { HelpView } from "../features/help/HelpView";
+import {
+  getSystemLocationProjects,
+  ProjectListView,
+} from "../features/projects/ProjectListView";
 import { ProjectCreateView } from "../features/projects/ProjectCreateView";
 import { ProjectDetailView } from "../features/projects/ProjectDetailView";
+import { SearchView } from "../features/search/SearchView";
 import { PlaceholderView } from "../features/workspace/PlaceholderView";
 import { WorkspaceSettingsView } from "../features/workspace/WorkspaceSettingsView";
 import { type WorkspaceFileV1 } from "../types/workspace";
@@ -9,12 +14,15 @@ import { type AppView, type NavigationItem } from "./navigation";
 
 type AppShellProps = {
   activeView: AppView;
+  detailReturnView: AppView;
   discoveredDirectories: string[];
   navigationItems: NavigationItem[];
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
   onNavigate: (view: AppView) => void;
   onProjectSelected: (projectId: string) => void;
+  onSearchQueryChanged: (query: string) => void;
   onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
+  searchQuery: string;
   selectedProjectId: string | null;
   workspace: WorkspaceFileV1;
   workspacePath: string;
@@ -22,12 +30,15 @@ type AppShellProps = {
 
 export function AppShell({
   activeView,
+  detailReturnView,
   discoveredDirectories,
   navigationItems,
   onDiscoveredDirectoriesChanged,
   onNavigate,
   onProjectSelected,
+  onSearchQueryChanged,
   onWorkspaceChanged,
+  searchQuery,
   selectedProjectId,
   workspace,
   workspacePath,
@@ -63,11 +74,14 @@ export function AppShell({
       <main className="app-main">
         {renderView({
           activeView,
+          detailReturnView,
           discoveredDirectories,
           onDiscoveredDirectoriesChanged,
           onNavigate,
           onProjectSelected,
+          onSearchQueryChanged,
           onWorkspaceChanged,
+          searchQuery,
           selectedProjectId,
           workspace,
           workspacePath,
@@ -79,11 +93,14 @@ export function AppShell({
 
 type RenderViewOptions = {
   activeView: AppView;
+  detailReturnView: AppView;
   discoveredDirectories: string[];
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
   onNavigate: (view: AppView) => void;
   onProjectSelected: (projectId: string) => void;
+  onSearchQueryChanged: (query: string) => void;
   onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
+  searchQuery: string;
   selectedProjectId: string | null;
   workspace: WorkspaceFileV1;
   workspacePath: string;
@@ -91,11 +108,14 @@ type RenderViewOptions = {
 
 function renderView({
   activeView,
+  detailReturnView,
   discoveredDirectories,
   onDiscoveredDirectoriesChanged,
   onNavigate,
   onProjectSelected,
+  onSearchQueryChanged,
   onWorkspaceChanged,
+  searchQuery,
   selectedProjectId,
   workspace,
   workspacePath,
@@ -138,11 +158,11 @@ function renderView({
 
       return (
         <ProjectDetailView
-          onBack={() => onNavigate("board")}
+          onBack={() => onNavigate(getSafeDetailReturnView(detailReturnView))}
           onDiscoveredDirectoriesChanged={onDiscoveredDirectoriesChanged}
           onProjectDeleted={(updatedWorkspace) => {
             onWorkspaceChanged(updatedWorkspace);
-            onNavigate("board");
+            onNavigate(getSafeDetailReturnView(detailReturnView));
           }}
           onWorkspaceChanged={onWorkspaceChanged}
           project={project}
@@ -153,26 +173,33 @@ function renderView({
     }
     case "search":
       return (
-        <PlaceholderView
-          eyebrow="Search"
-          title="Find projects"
-          description="Fuzzy search across project titles, descriptions, and tags will live here."
+        <SearchView
+          onOpenProject={onProjectSelected}
+          onQueryChanged={onSearchQueryChanged}
+          query={searchQuery}
+          workspace={workspace}
         />
       );
     case "icebox":
       return (
-        <PlaceholderView
+        <ProjectListView
+          description="Projects outside the active board that you do not intend to work on right now."
+          emptyMessage="No projects are in Icebox."
           eyebrow="Icebox"
-          title="Paused projects"
-          description="Projects outside the active board will use the same card summary pattern."
+          onOpenProject={onProjectSelected}
+          projects={getSystemLocationProjects(workspace, "icebox")}
+          title={getSystemLocationLabel(workspace, "icebox")}
         />
       );
     case "archive":
       return (
-        <PlaceholderView
+        <ProjectListView
+          description="Completed projects kept outside the active board for reference."
+          emptyMessage="No projects are archived."
           eyebrow="Archive"
-          title="Reference projects"
-          description="Completed projects kept for reference will be shown here."
+          onOpenProject={onProjectSelected}
+          projects={getSystemLocationProjects(workspace, "archive")}
+          title={getSystemLocationLabel(workspace, "archive")}
         />
       );
     case "workspace":
@@ -188,4 +215,18 @@ function renderView({
     case "help":
       return <HelpView />;
   }
+}
+
+function getSafeDetailReturnView(view: AppView) {
+  return view === "projectDetail" || view === "createProject" ? "board" : view;
+}
+
+function getSystemLocationLabel(
+  workspace: WorkspaceFileV1,
+  systemLocationId: "icebox" | "archive",
+) {
+  return (
+    workspace.systemLocations.find((location) => location.id === systemLocationId)
+      ?.label ?? systemLocationId
+  );
 }

@@ -309,6 +309,22 @@ p {
   color: #4d5961;
 }
 
+.search-field {
+  max-width: 720px;
+  margin-top: 18px;
+}
+
+.project-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.roomy-empty-state {
+  margin-top: 18px;
+}
+
 .board-grid {
   display: grid;
   grid-template-columns: minmax(128px, 0.6fr) repeat(4, minmax(168px, 1fr));
