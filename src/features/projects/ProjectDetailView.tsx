@@ -1,6 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { openPath } from "@tauri-apps/plugin-opener";
-import { saveWorkspace } from "../../lib/api";
+import {
+  deleteProject,
+  renameProjectDirectory,
+  saveWorkspace,
+} from "../../lib/api";
 import {
   type Priority,
   type Project,
@@ -11,6 +15,8 @@ const priorityOptions: Priority[] = ["P0", "P1", "P2", "P3", "P4"];
 
 type ProjectDetailViewProps = {
   onBack: () => void;
+  onDiscoveredDirectoriesChanged: (directories: string[]) => void;
+  onProjectDeleted: (workspace: WorkspaceFileV1) => void;
   onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
   project: Project;
   workspace: WorkspaceFileV1;
@@ -19,6 +25,8 @@ type ProjectDetailViewProps = {
 
 export function ProjectDetailView({
   onBack,
+  onDiscoveredDirectoriesChanged,
+  onProjectDeleted,
   onWorkspaceChanged,
   project,
   workspace,
@@ -32,6 +40,11 @@ export function ProjectDetailView({
   );
   const [tags, setTags] = useState(project.tags.join(", "));
   const [status, setStatus] = useState("Project loaded.");
+  const [isDeletePanelOpen, setIsDeletePanelOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingDirectoryRename, setPendingDirectoryRename] = useState<
+    string | null
+  >(null);
   const [isSaving, setIsSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -66,7 +79,12 @@ export function ProjectDetailView({
     try {
       await saveWorkspace(workspacePath, updatedWorkspace);
       onWorkspaceChanged(updatedWorkspace);
-      setStatus("Project saved.");
+      if (title.trim() !== project.title) {
+        setPendingDirectoryRename(title.trim());
+        setStatus("Project saved. Choose whether to rename its folder.");
+      } else {
+        setStatus("Project saved.");
+      }
     } catch (error) {
       setStatus(
         error instanceof Error ? error.message : "Unable to save project.",
@@ -84,6 +102,64 @@ export function ProjectDetailView({
       setStatus(
         error instanceof Error ? error.message : "Unable to open project folder.",
       );
+    }
+  }
+
+  async function handleDelete(deleteDirectory: boolean) {
+    setIsDeleting(true);
+    setStatus(
+      deleteDirectory
+        ? "Deleting project and folder..."
+        : "Removing project from app...",
+    );
+
+    try {
+      const result = await deleteProject(workspacePath, {
+        projectId: project.id,
+        deleteDirectory,
+      });
+      onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      onProjectDeleted(result.workspace);
+    } catch (error) {
+      setStatus(
+        error instanceof Error ? error.message : "Unable to delete project.",
+      );
+      setIsDeleting(false);
+    }
+  }
+
+  async function handleDirectoryRename(renameDirectory: boolean) {
+    const requestedDirectoryName = pendingDirectoryRename;
+    if (!requestedDirectoryName) {
+      return;
+    }
+
+    if (!renameDirectory) {
+      setPendingDirectoryRename(null);
+      setStatus("Project folder left unchanged.");
+      return;
+    }
+
+    setIsSaving(true);
+    setStatus("Renaming project folder...");
+
+    try {
+      const result = await renameProjectDirectory(workspacePath, {
+        projectId: project.id,
+        newDirectoryName: requestedDirectoryName,
+      });
+      onWorkspaceChanged(result.workspace);
+      onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      setPendingDirectoryRename(null);
+      setStatus("Project folder renamed.");
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "Unable to rename project folder.",
+      );
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -165,6 +241,86 @@ export function ProjectDetailView({
             {isSaving ? "Saving..." : "Save Project"}
           </button>
         </div>
+
+        {pendingDirectoryRename ? (
+          <section
+            className="decision-panel"
+            aria-labelledby="rename-directory-heading"
+          >
+            <div>
+              <h3 id="rename-directory-heading">Rename project folder?</h3>
+              <p>
+                The project title changed. Choose whether to also rename the
+                folder on disk.
+              </p>
+            </div>
+            <div className="danger-actions">
+              <button
+                className="secondary-button"
+                disabled={isSaving}
+                onClick={() => handleDirectoryRename(false)}
+                type="button"
+              >
+                Keep Folder Name
+              </button>
+              <button
+                className="primary-button"
+                disabled={isSaving}
+                onClick={() => handleDirectoryRename(true)}
+                type="button"
+              >
+                Rename Folder
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="danger-zone" aria-labelledby="delete-project-heading">
+          <div>
+            <h3 id="delete-project-heading">Delete project</h3>
+            <p>
+              Choose whether to keep the project folder on disk or delete it
+              along with the app record.
+            </p>
+          </div>
+
+          {isDeletePanelOpen ? (
+            <div className="danger-actions">
+              <button
+                className="secondary-button"
+                disabled={isDeleting}
+                onClick={() => setIsDeletePanelOpen(false)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="secondary-button"
+                disabled={isDeleting}
+                onClick={() => handleDelete(false)}
+                type="button"
+              >
+                Remove From App Only
+              </button>
+              <button
+                className="danger-button"
+                disabled={isDeleting}
+                onClick={() => handleDelete(true)}
+                type="button"
+              >
+                Delete Folder Too
+              </button>
+            </div>
+          ) : (
+            <button
+              className="danger-button"
+              onClick={() => setIsDeletePanelOpen(true)}
+              type="button"
+            >
+              Delete Project
+            </button>
+          )}
+        </section>
 
         <p className="status-line" role="status">
           {status}

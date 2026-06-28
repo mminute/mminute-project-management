@@ -221,6 +221,24 @@ p {
   background: #eeeae2;
 }
 
+.danger-button {
+  min-height: 36px;
+  border-radius: 8px;
+  padding: 0 14px;
+  background: #9f2f2f;
+  color: #ffffff;
+  cursor: pointer;
+  font-weight: 650;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.danger-button:hover {
+  background: #842626;
+}
+
 .app-main {
   flex: 1;
   padding: 24px;
@@ -414,6 +432,51 @@ p {
 
 .editor-actions {
   display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.danger-zone {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid #e2bcbc;
+  border-radius: 8px;
+  background: #fff8f7;
+}
+
+.decision-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid #bed5dc;
+  border-radius: 8px;
+  background: #f6fbfc;
+}
+
+.decision-panel h3 {
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+
+.decision-panel p {
+  color: #47565f;
+}
+
+.danger-zone h3 {
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+
+.danger-zone p {
+  color: #6d4b48;
+}
+
+.danger-actions {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
 }

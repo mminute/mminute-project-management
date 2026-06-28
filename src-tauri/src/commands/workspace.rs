@@ -49,6 +49,20 @@ pub struct CreateProjectInput {
     pub tags: Vec<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteProjectInput {
+    pub project_id: String,
+    pub delete_directory: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameProjectDirectoryInput {
+    pub project_id: String,
+    pub new_directory_name: String,
+}
+
 #[tauri::command]
 pub fn get_recent_workspaces(app: AppHandle) -> Result<Vec<RecentWorkspace>, String> {
     read_recent_workspaces(&app).map_err(|error| error.to_string())
@@ -158,6 +172,104 @@ pub fn create_project(
     .map_err(|error| error.to_string())?;
 
     workspace.projects.push(project);
+    workspace.updated_at = timestamp();
+
+    save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_project(
+    path: String,
+    input: DeleteProjectInput,
+) -> Result<WorkspaceMutationResult, String> {
+    let workspace_path = PathBuf::from(path);
+    let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
+
+    let Some(project_index) = workspace
+        .projects
+        .iter()
+        .position(|project| project.id == input.project_id)
+    else {
+        return Err("Project not found.".to_string());
+    };
+
+    let project = workspace.projects.remove(project_index);
+    validate_direct_child_name(&project.directory_name)?;
+    let directory_path = workspace_path.join(&project.directory_name);
+
+    if input.delete_directory {
+        if directory_path.exists() {
+            fs::remove_dir_all(&directory_path).map_err(|error| error.to_string())?;
+        }
+    } else if directory_path.is_dir() {
+        let already_ignored = workspace
+            .ignored_project_directories
+            .iter()
+            .any(|ignored| ignored.directory_name == project.directory_name);
+
+        if !already_ignored {
+            workspace
+                .ignored_project_directories
+                .push(IgnoredProjectDirectory {
+                    directory_name: project.directory_name,
+                    marker_project_id: Some(project.id),
+                    ignored_at: timestamp(),
+                });
+        }
+    }
+
+    for remaining_project in &mut workspace.projects {
+        remaining_project
+            .blocker_project_ids
+            .retain(|blocker_id| blocker_id != &input.project_id);
+    }
+
+    workspace.updated_at = timestamp();
+
+    save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn rename_project_directory(
+    path: String,
+    input: RenameProjectDirectoryInput,
+) -> Result<WorkspaceMutationResult, String> {
+    let sanitized_directory_name = sanitize_directory_name(&input.new_directory_name);
+    validate_direct_child_name(&sanitized_directory_name)?;
+
+    let workspace_path = PathBuf::from(path);
+    let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
+
+    let Some(project) = workspace
+        .projects
+        .iter_mut()
+        .find(|project| project.id == input.project_id)
+    else {
+        return Err("Project not found.".to_string());
+    };
+
+    if project.directory_name == sanitized_directory_name {
+        return save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string());
+    }
+
+    let old_directory_name = project.directory_name.clone();
+    validate_direct_child_name(&old_directory_name)?;
+
+    let old_directory_path = workspace_path.join(&old_directory_name);
+    let new_directory_path = workspace_path.join(&sanitized_directory_name);
+
+    if !old_directory_path.is_dir() {
+        return Err("Current project directory does not exist.".to_string());
+    }
+
+    if new_directory_path.exists() {
+        return Err("A directory with the requested name already exists.".to_string());
+    }
+
+    fs::rename(&old_directory_path, &new_directory_path).map_err(|error| error.to_string())?;
+
+    project.directory_name = sanitized_directory_name;
+    project.updated_at = timestamp();
     workspace.updated_at = timestamp();
 
     save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())

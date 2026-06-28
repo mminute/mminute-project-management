@@ -139,6 +139,11 @@ function renderView({
       return (
         <ProjectDetailView
           onBack={() => onNavigate("board")}
+          onDiscoveredDirectoriesChanged={onDiscoveredDirectoriesChanged}
+          onProjectDeleted={(updatedWorkspace) => {
+            onWorkspaceChanged(updatedWorkspace);
+            onNavigate("board");
+          }}
           onWorkspaceChanged={onWorkspaceChanged}
           project={project}
           workspace={workspace}

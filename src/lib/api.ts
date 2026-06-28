@@ -61,3 +61,27 @@ export type CreateProjectInput = {
 export function createProject(path: string, input: CreateProjectInput) {
   return invoke<WorkspaceMutationResult>("create_project", { path, input });
 }
+
+export type DeleteProjectInput = {
+  projectId: string;
+  deleteDirectory: boolean;
+};
+
+export function deleteProject(path: string, input: DeleteProjectInput) {
+  return invoke<WorkspaceMutationResult>("delete_project", { path, input });
+}
+
+export type RenameProjectDirectoryInput = {
+  projectId: string;
+  newDirectoryName: string;
+};
+
+export function renameProjectDirectory(
+  path: string,
+  input: RenameProjectDirectoryInput,
+) {
+  return invoke<WorkspaceMutationResult>("rename_project_directory", {
+    path,
+    input,
+  });
+}
