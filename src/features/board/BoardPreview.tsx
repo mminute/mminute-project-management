@@ -1,16 +1,182 @@
+import { useState } from "react";
+import { saveWorkspace } from "../../lib/api";
 import { type Project, type WorkspaceFileV1 } from "../../types/workspace";
+
+type BoardModalState =
+  | { kind: "add-column"; value: string }
+  | { kind: "rename-column"; columnId: string; value: string }
+  | { kind: "add-swimlane"; value: string }
+  | { kind: "rename-swimlane"; swimlaneId: string; value: string }
+  | null;
 
 type BoardPreviewProps = {
   onCreateProject: () => void;
   onOpenProject: (projectId: string) => void;
+  onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
   workspace: WorkspaceFileV1;
+  workspacePath: string;
 };
 
 export function BoardPreview({
   onCreateProject,
   onOpenProject,
+  onWorkspaceChanged,
   workspace,
+  workspacePath,
 }: BoardPreviewProps) {
+  const [status, setStatus] = useState("Board ready.");
+  const [modalState, setModalState] = useState<BoardModalState>(null);
+
+  async function persistWorkspace(updatedWorkspace: WorkspaceFileV1) {
+    setStatus("Saving board...");
+
+    try {
+      await saveWorkspace(workspacePath, updatedWorkspace);
+      onWorkspaceChanged(updatedWorkspace);
+      setStatus("Board saved.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Unable to save board.");
+    }
+  }
+
+  function handleModalSubmitted() {
+    if (!modalState) {
+      return;
+    }
+
+    const trimmedLabel = modalState.value.trim();
+
+    if (
+      (modalState.kind === "add-column" ||
+        modalState.kind === "rename-column" ||
+        modalState.kind === "add-swimlane") &&
+      !trimmedLabel
+    ) {
+      setStatus("Name is required.");
+      return;
+    }
+
+    if (modalState.kind === "add-column") {
+      persistWorkspace({
+        ...workspace,
+        columns: [
+          ...workspace.columns,
+          { id: newBrowserId("column"), label: trimmedLabel },
+        ],
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    if (modalState.kind === "rename-column") {
+      persistWorkspace({
+        ...workspace,
+        columns: workspace.columns.map((column) =>
+          column.id === modalState.columnId
+            ? { ...column, label: trimmedLabel }
+            : column,
+        ),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    if (modalState.kind === "add-swimlane") {
+      persistWorkspace({
+        ...workspace,
+        swimlanes: [
+          ...workspace.swimlanes,
+          {
+            id: newBrowserId("swimlane"),
+            label: trimmedLabel,
+            isDefault: false,
+          },
+        ],
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    if (modalState.kind === "rename-swimlane") {
+      persistWorkspace({
+        ...workspace,
+        swimlanes: workspace.swimlanes.map((swimlane) =>
+          swimlane.id === modalState.swimlaneId
+            ? { ...swimlane, label: trimmedLabel }
+            : swimlane,
+        ),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    setModalState(null);
+  }
+
+  function handleModalValueChanged(value: string) {
+    if (!modalState) {
+      return;
+    }
+
+    setModalState({ ...modalState, value });
+  }
+
+  function handleColumnAdded() {
+    setModalState({ kind: "add-column", value: "" });
+  }
+
+  function handleColumnRenamed(columnId: string, currentLabel: string) {
+    setModalState({
+      kind: "rename-column",
+      columnId,
+      value: currentLabel,
+    });
+  }
+
+  function handleColumnMoved(columnId: string, direction: -1 | 1) {
+    const columnIndex = workspace.columns.findIndex(
+      (column) => column.id === columnId,
+    );
+    const targetIndex = columnIndex + direction;
+    if (columnIndex < 0 || targetIndex < 0 || targetIndex >= workspace.columns.length) {
+      return;
+    }
+
+    persistWorkspace({
+      ...workspace,
+      columns: moveArrayItem(workspace.columns, columnIndex, targetIndex),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function handleSwimlaneAdded() {
+    setModalState({ kind: "add-swimlane", value: "" });
+  }
+
+  function handleSwimlaneRenamed(swimlaneId: string, currentLabel: string) {
+    setModalState({
+      kind: "rename-swimlane",
+      swimlaneId,
+      value: currentLabel,
+    });
+  }
+
+  function handleSwimlaneMoved(swimlaneId: string, direction: -1 | 1) {
+    const swimlaneIndex = workspace.swimlanes.findIndex(
+      (swimlane) => swimlane.id === swimlaneId,
+    );
+    const targetIndex = swimlaneIndex + direction;
+    if (
+      swimlaneIndex < 0 ||
+      targetIndex < 0 ||
+      targetIndex >= workspace.swimlanes.length
+    ) {
+      return;
+    }
+
+    persistWorkspace({
+      ...workspace,
+      swimlanes: moveArrayItem(workspace.swimlanes, swimlaneIndex, targetIndex),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   return (
     <section className="board-view" aria-labelledby="board-heading">
       <div className="view-heading">
@@ -27,6 +193,22 @@ export function BoardPreview({
         </button>
       </div>
 
+      <div className="board-toolbar" aria-label="Board structure controls">
+        <button className="secondary-button" onClick={handleColumnAdded} type="button">
+          Add Column
+        </button>
+        <button
+          className="secondary-button"
+          onClick={handleSwimlaneAdded}
+          type="button"
+        >
+          Add Swimlane
+        </button>
+        <p className="status-line" role="status">
+          {status}
+        </p>
+      </div>
+
       <div
         className="board-grid"
         role="table"
@@ -38,24 +220,109 @@ export function BoardPreview({
         <div className="board-corner" role="columnheader">
           Swimlane
         </div>
-        {workspace.columns.map((column) => (
+        {workspace.columns.map((column, columnIndex) => (
           <div className="column-heading" key={column.id} role="columnheader">
-            {column.label}
+            <span>{column.label}</span>
+            <div className="header-actions">
+              <button
+                aria-label={`Move ${column.label} left`}
+                disabled={columnIndex === 0}
+                onClick={() => handleColumnMoved(column.id, -1)}
+                type="button"
+              >
+                &lt;
+              </button>
+              <button
+                aria-label={`Move ${column.label} right`}
+                disabled={columnIndex === workspace.columns.length - 1}
+                onClick={() => handleColumnMoved(column.id, 1)}
+                type="button"
+              >
+                &gt;
+              </button>
+              <button
+                aria-label={`Rename ${column.label}`}
+                onClick={() => handleColumnRenamed(column.id, column.label)}
+                type="button"
+              >
+                Edit
+              </button>
+            </div>
           </div>
         ))}
 
-        {workspace.swimlanes.map((swimlane) => (
+        {workspace.swimlanes.map((swimlane, swimlaneIndex) => (
           <BoardSwimlane
             columns={workspace.columns}
             key={swimlane.id}
             label={getVisibleSwimlaneLabel(swimlane)}
+            onMoveDown={() => handleSwimlaneMoved(swimlane.id, 1)}
+            onMoveUp={() => handleSwimlaneMoved(swimlane.id, -1)}
             rowLabel={swimlane.label || "Default swimlane"}
+            canMoveDown={swimlaneIndex < workspace.swimlanes.length - 1}
+            canMoveUp={swimlaneIndex > 0}
+            onRename={() =>
+              handleSwimlaneRenamed(swimlane.id, swimlane.label)
+            }
             onOpenProject={onOpenProject}
             projects={workspace.projects}
             swimlaneId={swimlane.id}
           />
         ))}
       </div>
+
+      {modalState ? (
+        <div className="modal-backdrop" role="presentation">
+          <section
+            aria-labelledby="board-modal-heading"
+            aria-modal="true"
+            className="modal-panel"
+            role="dialog"
+          >
+            <div>
+              <h3 id="board-modal-heading">{getModalTitle(modalState)}</h3>
+              <p>{getModalDescription(modalState)}</p>
+            </div>
+
+            <label className="field">
+              <span>Name</span>
+              <input
+                autoFocus
+                value={modalState.value}
+                onChange={(event) =>
+                  handleModalValueChanged(event.currentTarget.value)
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setModalState(null);
+                  }
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    handleModalSubmitted();
+                  }
+                }}
+              />
+            </label>
+
+            <div className="modal-actions">
+              <button
+                className="secondary-button"
+                onClick={() => setModalState(null)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="primary-button"
+                onClick={handleModalSubmitted}
+                type="button"
+              >
+                Save
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -70,17 +337,53 @@ function getVisibleSwimlaneLabel(
   return swimlane.label;
 }
 
+function getModalTitle(modalState: Exclude<BoardModalState, null>) {
+  switch (modalState.kind) {
+    case "add-column":
+      return "Add column";
+    case "rename-column":
+      return "Rename column";
+    case "add-swimlane":
+      return "Add swimlane";
+    case "rename-swimlane":
+      return "Rename swimlane";
+  }
+}
+
+function getModalDescription(modalState: Exclude<BoardModalState, null>) {
+  switch (modalState.kind) {
+    case "add-column":
+      return "Create a new board column for project workflow state.";
+    case "rename-column":
+      return "Update the column label without changing project assignments.";
+    case "add-swimlane":
+      return "Create a new swimlane for grouping projects across columns.";
+    case "rename-swimlane":
+      return "Update the swimlane label. Leave it blank for an unnamed default swimlane.";
+  }
+}
+
 function BoardSwimlane({
+  canMoveDown,
+  canMoveUp,
   columns,
   label,
+  onMoveDown,
+  onMoveUp,
   onOpenProject,
+  onRename,
   projects,
   rowLabel,
   swimlaneId,
 }: {
+  canMoveDown: boolean;
+  canMoveUp: boolean;
   columns: WorkspaceFileV1["columns"];
   label: string;
+  onMoveDown: () => void;
+  onMoveUp: () => void;
   onOpenProject: (projectId: string) => void;
+  onRename: () => void;
   projects: Project[];
   rowLabel: string;
   swimlaneId: string;
@@ -88,7 +391,28 @@ function BoardSwimlane({
   return (
     <>
       <div aria-label={rowLabel} className="swimlane-heading" role="rowheader">
-        {label}
+        <div className="header-actions">
+          <button
+            aria-label={`Move ${rowLabel} up`}
+            disabled={!canMoveUp}
+            onClick={onMoveUp}
+            type="button"
+          >
+            ^
+          </button>
+          <button
+            aria-label={`Move ${rowLabel} down`}
+            disabled={!canMoveDown}
+            onClick={onMoveDown}
+            type="button"
+          >
+            v
+          </button>
+          <button aria-label={`Rename ${rowLabel}`} onClick={onRename} type="button">
+            Edit
+          </button>
+        </div>
+        <span className="swimlane-label">{label}</span>
       </div>
       {columns.map((column) => (
         <div
@@ -170,4 +494,19 @@ export function ProjectCard({
       ) : null}
     </article>
   );
+}
+
+function moveArrayItem<T>(items: T[], sourceIndex: number, targetIndex: number) {
+  const nextItems = [...items];
+  const [movedItem] = nextItems.splice(sourceIndex, 1);
+  nextItems.splice(targetIndex, 0, movedItem);
+  return nextItems;
+}
+
+function newBrowserId(prefix: string) {
+  if ("randomUUID" in crypto) {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 }

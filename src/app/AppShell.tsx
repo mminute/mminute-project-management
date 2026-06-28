@@ -126,7 +126,9 @@ function renderView({
         <BoardPreview
           onCreateProject={() => onNavigate("createProject")}
           onOpenProject={onProjectSelected}
+          onWorkspaceChanged={onWorkspaceChanged}
           workspace={workspace}
+          workspacePath={workspacePath}
         />
       );
     case "createProject":
