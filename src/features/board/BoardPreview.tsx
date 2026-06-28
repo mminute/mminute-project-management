@@ -5,8 +5,10 @@ import { type Project, type WorkspaceFileV1 } from "../../types/workspace";
 type BoardModalState =
   | { kind: "add-column"; value: string }
   | { kind: "rename-column"; columnId: string; value: string }
+  | { kind: "delete-column"; columnId: string; destinationColumnId: string }
   | { kind: "add-swimlane"; value: string }
   | { kind: "rename-swimlane"; swimlaneId: string; value: string }
+  | { kind: "delete-swimlane"; swimlaneId: string }
   | null;
 
 type BoardPreviewProps = {
@@ -44,19 +46,18 @@ export function BoardPreview({
       return;
     }
 
-    const trimmedLabel = modalState.value.trim();
-
     if (
       (modalState.kind === "add-column" ||
         modalState.kind === "rename-column" ||
         modalState.kind === "add-swimlane") &&
-      !trimmedLabel
+      !modalState.value.trim()
     ) {
       setStatus("Name is required.");
       return;
     }
 
     if (modalState.kind === "add-column") {
+      const trimmedLabel = modalState.value.trim();
       persistWorkspace({
         ...workspace,
         columns: [
@@ -68,6 +69,7 @@ export function BoardPreview({
     }
 
     if (modalState.kind === "rename-column") {
+      const trimmedLabel = modalState.value.trim();
       persistWorkspace({
         ...workspace,
         columns: workspace.columns.map((column) =>
@@ -80,6 +82,7 @@ export function BoardPreview({
     }
 
     if (modalState.kind === "add-swimlane") {
+      const trimmedLabel = modalState.value.trim();
       persistWorkspace({
         ...workspace,
         swimlanes: [
@@ -94,13 +97,53 @@ export function BoardPreview({
       });
     }
 
+    if (modalState.kind === "delete-column") {
+      persistWorkspace({
+        ...workspace,
+        columns: workspace.columns.filter(
+          (column) => column.id !== modalState.columnId,
+        ),
+        projects: workspace.projects.map((project) =>
+          project.locationId === modalState.columnId
+            ? { ...project, locationId: modalState.destinationColumnId }
+            : project,
+        ),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
     if (modalState.kind === "rename-swimlane") {
+      const trimmedLabel = modalState.value.trim();
       persistWorkspace({
         ...workspace,
         swimlanes: workspace.swimlanes.map((swimlane) =>
           swimlane.id === modalState.swimlaneId
             ? { ...swimlane, label: trimmedLabel }
             : swimlane,
+        ),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    if (modalState.kind === "delete-swimlane") {
+      const defaultSwimlane = workspace.swimlanes.find(
+        (swimlane) => swimlane.isDefault,
+      );
+
+      if (!defaultSwimlane || defaultSwimlane.id === modalState.swimlaneId) {
+        setStatus("The default swimlane cannot be deleted.");
+        return;
+      }
+
+      persistWorkspace({
+        ...workspace,
+        swimlanes: workspace.swimlanes.filter(
+          (swimlane) => swimlane.id !== modalState.swimlaneId,
+        ),
+        projects: workspace.projects.map((project) =>
+          project.swimlaneId === modalState.swimlaneId
+            ? { ...project, swimlaneId: defaultSwimlane.id }
+            : project,
         ),
         updatedAt: new Date().toISOString(),
       });
@@ -114,7 +157,22 @@ export function BoardPreview({
       return;
     }
 
+    if (
+      modalState.kind === "delete-column" ||
+      modalState.kind === "delete-swimlane"
+    ) {
+      return;
+    }
+
     setModalState({ ...modalState, value });
+  }
+
+  function handleDeleteColumnDestinationChanged(destinationColumnId: string) {
+    if (!modalState || modalState.kind !== "delete-column") {
+      return;
+    }
+
+    setModalState({ ...modalState, destinationColumnId });
   }
 
   function handleColumnAdded() {
@@ -126,6 +184,28 @@ export function BoardPreview({
       kind: "rename-column",
       columnId,
       value: currentLabel,
+    });
+  }
+
+  function handleColumnDeleteRequested(columnId: string) {
+    if (workspace.columns.length <= 1) {
+      setStatus("At least one board column is required.");
+      return;
+    }
+
+    const destinationColumn = workspace.columns.find(
+      (column) => column.id !== columnId,
+    );
+
+    if (!destinationColumn) {
+      setStatus("Choose another column before deleting this one.");
+      return;
+    }
+
+    setModalState({
+      kind: "delete-column",
+      columnId,
+      destinationColumnId: destinationColumn.id,
     });
   }
 
@@ -155,6 +235,15 @@ export function BoardPreview({
       swimlaneId,
       value: currentLabel,
     });
+  }
+
+  function handleSwimlaneDeleteRequested(swimlaneId: string, isDefault: boolean) {
+    if (isDefault) {
+      setStatus("The default swimlane cannot be deleted.");
+      return;
+    }
+
+    setModalState({ kind: "delete-swimlane", swimlaneId });
   }
 
   function handleSwimlaneMoved(swimlaneId: string, direction: -1 | 1) {
@@ -247,6 +336,14 @@ export function BoardPreview({
               >
                 Edit
               </button>
+              <button
+                aria-label={`Delete ${column.label}`}
+                disabled={workspace.columns.length <= 1}
+                onClick={() => handleColumnDeleteRequested(column.id)}
+                type="button"
+              >
+                Del
+              </button>
             </div>
           </div>
         ))}
@@ -261,6 +358,10 @@ export function BoardPreview({
             rowLabel={swimlane.label || "Default swimlane"}
             canMoveDown={swimlaneIndex < workspace.swimlanes.length - 1}
             canMoveUp={swimlaneIndex > 0}
+            isDefault={swimlane.isDefault}
+            onDelete={() =>
+              handleSwimlaneDeleteRequested(swimlane.id, swimlane.isDefault)
+            }
             onRename={() =>
               handleSwimlaneRenamed(swimlane.id, swimlane.label)
             }
@@ -284,25 +385,52 @@ export function BoardPreview({
               <p>{getModalDescription(modalState)}</p>
             </div>
 
-            <label className="field">
-              <span>Name</span>
-              <input
-                autoFocus
-                value={modalState.value}
-                onChange={(event) =>
-                  handleModalValueChanged(event.currentTarget.value)
-                }
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    setModalState(null);
+            {modalState.kind === "delete-column" ? (
+              <label className="field">
+                <span>Move projects to</span>
+                <select
+                  autoFocus
+                  value={modalState.destinationColumnId}
+                  onChange={(event) =>
+                    handleDeleteColumnDestinationChanged(
+                      event.currentTarget.value,
+                    )
                   }
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    handleModalSubmitted();
+                >
+                  {workspace.columns
+                    .filter((column) => column.id !== modalState.columnId)
+                    .map((column) => (
+                      <option key={column.id} value={column.id}>
+                        {column.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : modalState.kind === "delete-swimlane" ? (
+              <p className="view-description">
+                Projects in this swimlane will move to the default swimlane.
+              </p>
+            ) : (
+              <label className="field">
+                <span>Name</span>
+                <input
+                  autoFocus
+                  value={modalState.value}
+                  onChange={(event) =>
+                    handleModalValueChanged(event.currentTarget.value)
                   }
-                }}
-              />
-            </label>
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setModalState(null);
+                    }
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      handleModalSubmitted();
+                    }
+                  }}
+                />
+              </label>
+            )}
 
             <div className="modal-actions">
               <button
@@ -313,11 +441,19 @@ export function BoardPreview({
                 Cancel
               </button>
               <button
-                className="primary-button"
+                className={
+                  modalState.kind === "delete-column" ||
+                  modalState.kind === "delete-swimlane"
+                    ? "danger-button"
+                    : "primary-button"
+                }
                 onClick={handleModalSubmitted}
                 type="button"
               >
-                Save
+                {modalState.kind === "delete-column" ||
+                modalState.kind === "delete-swimlane"
+                  ? "Delete"
+                  : "Save"}
               </button>
             </div>
           </section>
@@ -343,10 +479,14 @@ function getModalTitle(modalState: Exclude<BoardModalState, null>) {
       return "Add column";
     case "rename-column":
       return "Rename column";
+    case "delete-column":
+      return "Delete column";
     case "add-swimlane":
       return "Add swimlane";
     case "rename-swimlane":
       return "Rename swimlane";
+    case "delete-swimlane":
+      return "Delete swimlane";
   }
 }
 
@@ -356,10 +496,14 @@ function getModalDescription(modalState: Exclude<BoardModalState, null>) {
       return "Create a new board column for project workflow state.";
     case "rename-column":
       return "Update the column label without changing project assignments.";
+    case "delete-column":
+      return "Choose where projects in this column should move before deleting it.";
     case "add-swimlane":
       return "Create a new swimlane for grouping projects across columns.";
     case "rename-swimlane":
       return "Update the swimlane label. Leave it blank for an unnamed default swimlane.";
+    case "delete-swimlane":
+      return "Confirm deletion of this swimlane.";
   }
 }
 
@@ -367,7 +511,9 @@ function BoardSwimlane({
   canMoveDown,
   canMoveUp,
   columns,
+  isDefault,
   label,
+  onDelete,
   onMoveDown,
   onMoveUp,
   onOpenProject,
@@ -379,7 +525,9 @@ function BoardSwimlane({
   canMoveDown: boolean;
   canMoveUp: boolean;
   columns: WorkspaceFileV1["columns"];
+  isDefault: boolean;
   label: string;
+  onDelete: () => void;
   onMoveDown: () => void;
   onMoveUp: () => void;
   onOpenProject: (projectId: string) => void;
@@ -410,6 +558,14 @@ function BoardSwimlane({
           </button>
           <button aria-label={`Rename ${rowLabel}`} onClick={onRename} type="button">
             Edit
+          </button>
+          <button
+            aria-label={`Delete ${rowLabel}`}
+            disabled={isDefault}
+            onClick={onDelete}
+            type="button"
+          >
+            Del
           </button>
         </div>
         <span className="swimlane-label">{label}</span>
