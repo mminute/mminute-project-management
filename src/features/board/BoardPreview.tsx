@@ -266,6 +266,73 @@ export function BoardPreview({
     });
   }
 
+  function updateProject(projectId: string, update: Partial<Project>) {
+    persistWorkspace({
+      ...workspace,
+      projects: workspace.projects.map((project) =>
+        project.id === projectId
+          ? { ...project, ...update, updatedAt: new Date().toISOString() }
+          : project,
+      ),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function handleProjectColumnMoved(project: Project, direction: -1 | 1) {
+    const columnIndex = workspace.columns.findIndex(
+      (column) => column.id === project.locationId,
+    );
+    const targetColumn = workspace.columns[columnIndex + direction];
+    if (!targetColumn) {
+      return;
+    }
+
+    updateProject(project.id, {
+      locationId: targetColumn.id,
+      order: nextProjectOrder(workspace.projects, targetColumn.id, project.swimlaneId),
+    });
+  }
+
+  function handleProjectOrderMoved(project: Project, direction: -1 | 1) {
+    const groupedProjects = workspace.projects
+      .filter(
+        (candidate) =>
+          candidate.locationId === project.locationId &&
+          candidate.swimlaneId === project.swimlaneId,
+      )
+      .sort((left, right) => left.order - right.order);
+    const projectIndex = groupedProjects.findIndex(
+      (candidate) => candidate.id === project.id,
+    );
+    const targetProject = groupedProjects[projectIndex + direction];
+
+    if (!targetProject) {
+      return;
+    }
+
+    persistWorkspace({
+      ...workspace,
+      projects: workspace.projects.map((candidate) => {
+        if (candidate.id === project.id) {
+          return {
+            ...candidate,
+            order: targetProject.order,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        if (candidate.id === targetProject.id) {
+          return {
+            ...candidate,
+            order: project.order,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        return candidate;
+      }),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   return (
     <section className="board-view" aria-labelledby="board-heading">
       <div className="view-heading">
@@ -366,6 +433,10 @@ export function BoardPreview({
               handleSwimlaneRenamed(swimlane.id, swimlane.label)
             }
             onOpenProject={onOpenProject}
+            onMoveProjectDown={(project) => handleProjectOrderMoved(project, 1)}
+            onMoveProjectLeft={(project) => handleProjectColumnMoved(project, -1)}
+            onMoveProjectRight={(project) => handleProjectColumnMoved(project, 1)}
+            onMoveProjectUp={(project) => handleProjectOrderMoved(project, -1)}
             projects={workspace.projects}
             swimlaneId={swimlane.id}
           />
@@ -514,6 +585,10 @@ function BoardSwimlane({
   isDefault,
   label,
   onDelete,
+  onMoveProjectDown,
+  onMoveProjectLeft,
+  onMoveProjectRight,
+  onMoveProjectUp,
   onMoveDown,
   onMoveUp,
   onOpenProject,
@@ -528,6 +603,10 @@ function BoardSwimlane({
   isDefault: boolean;
   label: string;
   onDelete: () => void;
+  onMoveProjectDown: (project: Project) => void;
+  onMoveProjectLeft: (project: Project) => void;
+  onMoveProjectRight: (project: Project) => void;
+  onMoveProjectUp: (project: Project) => void;
   onMoveDown: () => void;
   onMoveUp: () => void;
   onOpenProject: (projectId: string) => void;
@@ -577,20 +656,34 @@ function BoardSwimlane({
           role="cell"
           aria-label={`${label}, ${column.label}`}
         >
-          {projects
-            .filter(
+          {(() => {
+            const groupedProjects = projects
+              .filter(
               (project) =>
                 project.locationId === column.id &&
                 project.swimlaneId === swimlaneId,
-            )
-            .sort((left, right) => left.order - right.order)
-            .map((project) => (
-              <ProjectCard
-                key={project.id}
-                onOpenProject={onOpenProject}
-                project={project}
-              />
-            ))}
+              )
+              .sort((left, right) => left.order - right.order);
+
+            return groupedProjects.map((project, projectIndex) => (
+                <ProjectCard
+                  canMoveDown={projectIndex < groupedProjects.length - 1}
+                  canMoveLeft={columns.findIndex((candidate) => candidate.id === column.id) > 0}
+                  canMoveRight={
+                    columns.findIndex((candidate) => candidate.id === column.id) <
+                    columns.length - 1
+                  }
+                  canMoveUp={projectIndex > 0}
+                  key={project.id}
+                  onMoveDown={onMoveProjectDown}
+                  onMoveLeft={onMoveProjectLeft}
+                  onMoveRight={onMoveProjectRight}
+                  onMoveUp={onMoveProjectUp}
+                  onOpenProject={onOpenProject}
+                  project={project}
+                />
+              ));
+          })()}
         </div>
       ))}
     </>
@@ -598,9 +691,25 @@ function BoardSwimlane({
 }
 
 export function ProjectCard({
+  canMoveDown = true,
+  canMoveLeft = true,
+  canMoveRight = true,
+  canMoveUp = true,
+  onMoveDown,
+  onMoveLeft,
+  onMoveRight,
+  onMoveUp,
   onOpenProject,
   project,
 }: {
+  canMoveDown?: boolean;
+  canMoveLeft?: boolean;
+  canMoveRight?: boolean;
+  canMoveUp?: boolean;
+  onMoveDown?: (project: Project) => void;
+  onMoveLeft?: (project: Project) => void;
+  onMoveRight?: (project: Project) => void;
+  onMoveUp?: (project: Project) => void;
   onOpenProject: (projectId: string) => void;
   project: Project;
 }) {
@@ -621,6 +730,42 @@ export function ProjectCard({
       role="button"
       tabIndex={0}
     >
+      {onMoveLeft || onMoveRight || onMoveUp || onMoveDown ? (
+        <div className="card-actions" onClick={(event) => event.stopPropagation()}>
+          <button
+            aria-label={`Move ${project.title} left`}
+            disabled={!onMoveLeft || !canMoveLeft}
+            onClick={() => onMoveLeft?.(project)}
+            type="button"
+          >
+            &lt;
+          </button>
+          <button
+            aria-label={`Move ${project.title} right`}
+            disabled={!onMoveRight || !canMoveRight}
+            onClick={() => onMoveRight?.(project)}
+            type="button"
+          >
+            &gt;
+          </button>
+          <button
+            aria-label={`Move ${project.title} up`}
+            disabled={!onMoveUp || !canMoveUp}
+            onClick={() => onMoveUp?.(project)}
+            type="button"
+          >
+            ^
+          </button>
+          <button
+            aria-label={`Move ${project.title} down`}
+            disabled={!onMoveDown || !canMoveDown}
+            onClick={() => onMoveDown?.(project)}
+            type="button"
+          >
+            v
+          </button>
+        </div>
+      ) : null}
       <div>
         <h3>{project.title}</h3>
         {project.description ? <p>{project.description}</p> : null}
@@ -657,6 +802,21 @@ function moveArrayItem<T>(items: T[], sourceIndex: number, targetIndex: number) 
   const [movedItem] = nextItems.splice(sourceIndex, 1);
   nextItems.splice(targetIndex, 0, movedItem);
   return nextItems;
+}
+
+function nextProjectOrder(
+  projects: Project[],
+  locationId: string,
+  swimlaneId: string,
+) {
+  const orders = projects
+    .filter(
+      (project) =>
+        project.locationId === locationId && project.swimlaneId === swimlaneId,
+    )
+    .map((project) => project.order);
+
+  return orders.length > 0 ? Math.max(...orders) + 1 : 1;
 }
 
 function newBrowserId(prefix: string) {

@@ -480,6 +480,33 @@ p {
   gap: 6px;
 }
 
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.card-actions button {
+  min-height: 26px;
+  border: 1px solid #d2ccc1;
+  border-radius: 7px;
+  padding: 0 7px;
+  background: #fbfaf7;
+  color: #40484f;
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.card-actions button:hover {
+  background: #eeeae2;
+}
+
+.card-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .tag {
   width: fit-content;
   border-radius: 6px;
