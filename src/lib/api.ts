@@ -10,6 +10,7 @@ export type OpenWorkspaceResult = {
   workspace: WorkspaceFileV1;
   discoveredDirectories: string[];
   missingProjectDirectoryIds: string[];
+  renamedDirectoryCandidates: RenamedDirectoryCandidate[];
   created: boolean;
 };
 
@@ -17,6 +18,13 @@ export type WorkspaceMutationResult = {
   workspace: WorkspaceFileV1;
   discoveredDirectories: string[];
   missingProjectDirectoryIds: string[];
+  renamedDirectoryCandidates: RenamedDirectoryCandidate[];
+};
+
+export type RenamedDirectoryCandidate = {
+  projectId: string;
+  oldDirectoryName: string;
+  newDirectoryName: string;
 };
 
 export function getRecentWorkspaces() {
@@ -92,6 +100,18 @@ export function recreateProjectDirectory(path: string, projectId: string) {
   return invoke<WorkspaceMutationResult>("recreate_project_directory", {
     path,
     projectId,
+  });
+}
+
+export function acceptProjectDirectoryRename(
+  path: string,
+  projectId: string,
+  newDirectoryName: string,
+) {
+  return invoke<WorkspaceMutationResult>("accept_project_directory_rename", {
+    path,
+    projectId,
+    newDirectoryName,
   });
 }
 

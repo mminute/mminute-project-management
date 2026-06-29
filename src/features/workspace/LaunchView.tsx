@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { getRecentWorkspaces, openWorkspace } from "../../lib/api";
+import {
+  getRecentWorkspaces,
+  openWorkspace,
+  type RenamedDirectoryCandidate,
+} from "../../lib/api";
 import { type RecentWorkspace, type WorkspaceFileV1 } from "../../types/workspace";
 
 type LaunchViewProps = {
@@ -8,6 +12,7 @@ type LaunchViewProps = {
   onWorkspaceReconciled: (
     discoveredDirectories: string[],
     missingProjectDirectoryIds: string[],
+    renamedDirectoryCandidates: RenamedDirectoryCandidate[],
   ) => void;
 };
 
@@ -70,6 +75,7 @@ export function LaunchView({
       onWorkspaceReconciled(
         result.discoveredDirectories,
         result.missingProjectDirectoryIds,
+        result.renamedDirectoryCandidates,
       );
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Unable to open workspace.");

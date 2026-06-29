@@ -18,6 +18,7 @@ pub fn run() {
             app_menu::handle_menu_event(app, event.id().as_ref());
         })
         .invoke_handler(tauri::generate_handler![
+            commands::workspace::accept_project_directory_rename,
             commands::workspace::create_project,
             commands::workspace::delete_ignored_directory,
             commands::workspace::delete_project,

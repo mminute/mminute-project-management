@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createProject } from "../../lib/api";
+import { createProject, type RenamedDirectoryCandidate } from "../../lib/api";
 import { type Priority, type WorkspaceFileV1 } from "../../types/workspace";
 
 const priorityOptions: Priority[] = ["P0", "P1", "P2", "P3", "P4"];
@@ -8,6 +8,9 @@ type ProjectCreateViewProps = {
   onCancel: () => void;
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
   onMissingProjectDirectoryIdsChanged: (projectIds: string[]) => void;
+  onRenamedDirectoryCandidatesChanged: (
+    candidates: RenamedDirectoryCandidate[],
+  ) => void;
   onProjectCreated: (workspace: WorkspaceFileV1) => void;
   workspacePath: string;
 };
@@ -16,6 +19,7 @@ export function ProjectCreateView({
   onCancel,
   onDiscoveredDirectoriesChanged,
   onMissingProjectDirectoryIdsChanged,
+  onRenamedDirectoryCandidatesChanged,
   onProjectCreated,
   workspacePath,
 }: ProjectCreateViewProps) {
@@ -49,6 +53,7 @@ export function ProjectCreateView({
       onProjectCreated(result.workspace);
       onDiscoveredDirectoriesChanged(result.discoveredDirectories);
       onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+      onRenamedDirectoryCandidatesChanged(result.renamedDirectoryCandidates);
     } catch (error) {
       setStatus(
         error instanceof Error ? error.message : "Unable to create project.",

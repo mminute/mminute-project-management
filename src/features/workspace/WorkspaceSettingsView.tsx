@@ -1,19 +1,25 @@
 import { useState } from "react";
 import {
+  acceptProjectDirectoryRename,
   deleteIgnoredDirectory,
   deleteProject,
   ignoreDirectory,
   importDirectory,
   recreateProjectDirectory,
   unignoreDirectory,
+  type RenamedDirectoryCandidate,
 } from "../../lib/api";
 import { type Project, type WorkspaceFileV1 } from "../../types/workspace";
 
 type WorkspaceSettingsViewProps = {
   discoveredDirectories: string[];
   missingProjectDirectoryIds: string[];
+  renamedDirectoryCandidates: RenamedDirectoryCandidate[];
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
   onMissingProjectDirectoryIdsChanged: (projectIds: string[]) => void;
+  onRenamedDirectoryCandidatesChanged: (
+    candidates: RenamedDirectoryCandidate[],
+  ) => void;
   onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
   workspace: WorkspaceFileV1;
   workspacePath: string;
@@ -22,8 +28,10 @@ type WorkspaceSettingsViewProps = {
 export function WorkspaceSettingsView({
   discoveredDirectories,
   missingProjectDirectoryIds,
+  renamedDirectoryCandidates,
   onDiscoveredDirectoriesChanged,
   onMissingProjectDirectoryIdsChanged,
+  onRenamedDirectoryCandidatesChanged,
   onWorkspaceChanged,
   workspace,
   workspacePath,
@@ -63,6 +71,7 @@ export function WorkspaceSettingsView({
       onWorkspaceChanged(result.workspace);
       onDiscoveredDirectoriesChanged(result.discoveredDirectories);
       onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+      onRenamedDirectoryCandidatesChanged(result.renamedDirectoryCandidates);
       setConfirmDeleteDirectory(null);
       setStatus(`${directoryName} updated.`);
     } catch (error) {
@@ -101,11 +110,49 @@ export function WorkspaceSettingsView({
       onWorkspaceChanged(result.workspace);
       onDiscoveredDirectoriesChanged(result.discoveredDirectories);
       onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+      onRenamedDirectoryCandidatesChanged(result.renamedDirectoryCandidates);
       setConfirmDeleteProjectId(null);
       setStatus(`${project.title} updated.`);
     } catch (error) {
       setStatus(
         error instanceof Error ? error.message : `Unable to update ${project.title}.`,
+      );
+    } finally {
+      setBusyDirectory(null);
+    }
+  }
+
+  async function handleRenamedDirectoryAccepted(
+    candidate: RenamedDirectoryCandidate,
+  ) {
+    const project = workspace.projects.find(
+      (workspaceProject) => workspaceProject.id === candidate.projectId,
+    );
+    if (!project) {
+      setStatus("Project record no longer exists.");
+      return;
+    }
+
+    setBusyDirectory(candidate.newDirectoryName);
+    setStatus(`Updating ${project.title} folder location...`);
+
+    try {
+      const result = await acceptProjectDirectoryRename(
+        workspacePath,
+        candidate.projectId,
+        candidate.newDirectoryName,
+      );
+
+      onWorkspaceChanged(result.workspace);
+      onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+      onRenamedDirectoryCandidatesChanged(result.renamedDirectoryCandidates);
+      setStatus(`${project.title} folder location updated.`);
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : `Unable to update ${project.title} folder location.`,
       );
     } finally {
       setBusyDirectory(null);
@@ -215,6 +262,42 @@ export function WorkspaceSettingsView({
             </ul>
           ) : (
             <p>No missing project folders.</p>
+          )}
+        </section>
+
+        <section className="settings-section">
+          <h3>Renamed project folders</h3>
+          {renamedDirectoryCandidates.length > 0 ? (
+            <ul className="directory-list">
+              {renamedDirectoryCandidates.map((candidate) => {
+                const project = workspace.projects.find(
+                  (workspaceProject) =>
+                    workspaceProject.id === candidate.projectId,
+                );
+
+                return (
+                  <li key={`${candidate.projectId}-${candidate.newDirectoryName}`}>
+                    <span>
+                      {project?.title ?? "Unknown project"}:{" "}
+                      {candidate.oldDirectoryName} {"->"}{" "}
+                      {candidate.newDirectoryName}
+                    </span>
+                    <div className="row-actions">
+                      <button
+                        className="primary-button"
+                        disabled={busyDirectory === candidate.newDirectoryName}
+                        onClick={() => void handleRenamedDirectoryAccepted(candidate)}
+                        type="button"
+                      >
+                        Update Record
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p>No renamed project folders.</p>
           )}
         </section>
 

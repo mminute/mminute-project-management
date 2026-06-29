@@ -9,6 +9,7 @@ import {
   deleteProject,
   renameProjectDirectory,
   saveWorkspace,
+  type RenamedDirectoryCandidate,
 } from "../../lib/api";
 import {
   type ChecklistItem,
@@ -23,6 +24,9 @@ type ProjectDetailViewProps = {
   onBack: () => void;
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
   onMissingProjectDirectoryIdsChanged: (projectIds: string[]) => void;
+  onRenamedDirectoryCandidatesChanged: (
+    candidates: RenamedDirectoryCandidate[],
+  ) => void;
   onProjectDeleted: (workspace: WorkspaceFileV1) => void;
   onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
   project: Project;
@@ -34,6 +38,7 @@ export function ProjectDetailView({
   onBack,
   onDiscoveredDirectoriesChanged,
   onMissingProjectDirectoryIdsChanged,
+  onRenamedDirectoryCandidatesChanged,
   onProjectDeleted,
   onWorkspaceChanged,
   project,
@@ -72,6 +77,7 @@ export function ProjectDetailView({
   const [isDeletePanelOpen, setIsDeletePanelOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isTitleSaving, setIsTitleSaving] = useState(false);
+  const projectFolderPath = `${workspacePath}/${project.directoryName}`;
 
   useEffect(() => {
     function handleDocumentPointerDown(event: globalThis.PointerEvent) {
@@ -253,6 +259,7 @@ export function ProjectDetailView({
         onWorkspaceChanged(result.workspace);
         onDiscoveredDirectoriesChanged(result.discoveredDirectories);
         onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+        onRenamedDirectoryCandidatesChanged(result.renamedDirectoryCandidates);
       }
 
       setTitleModalOpen(false);
@@ -272,7 +279,7 @@ export function ProjectDetailView({
 
   async function handleOpenFolder() {
     try {
-      await openPath(`${workspacePath}/${project.directoryName}`);
+      await openPath(projectFolderPath);
       setStatus("Project folder opened.");
     } catch (error) {
       setStatus(
@@ -296,6 +303,7 @@ export function ProjectDetailView({
       });
       onDiscoveredDirectoriesChanged(result.discoveredDirectories);
       onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+      onRenamedDirectoryCandidatesChanged(result.renamedDirectoryCandidates);
       onProjectDeleted(result.workspace);
     } catch (error) {
       setStatus(
@@ -718,6 +726,9 @@ export function ProjectDetailView({
         </section>
 
         <div className="editor-actions">
+          <span className="folder-path-display" title={projectFolderPath}>
+            {truncateMiddle(projectFolderPath, 72)}
+          </span>
           <button
             className="secondary-button"
             onClick={handleOpenFolder}
@@ -847,6 +858,20 @@ function parseTags(tags: string) {
     .split(",")
     .map((tag) => tag.trim())
     .filter(Boolean);
+}
+
+function truncateMiddle(value: string, maxLength: number) {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  const availableLength = maxLength - 3;
+  const leadingLength = Math.ceil(availableLength / 2);
+  const trailingLength = Math.floor(availableLength / 2);
+
+  return `${value.slice(0, leadingLength)}...${value.slice(
+    value.length - trailingLength,
+  )}`;
 }
 
 function newBrowserId(prefix: string) {

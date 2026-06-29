@@ -6,6 +6,7 @@ import { type AppView, navigationItems } from "./app/navigation";
 import { LaunchView } from "./features/workspace/LaunchView";
 import {
   openWorkspace,
+  type RenamedDirectoryCandidate,
   startWorkspaceWatcher,
   stopWorkspaceWatcher,
 } from "./lib/api";
@@ -20,6 +21,7 @@ type WorkspaceReconciliationPayload = {
   workspacePath: string;
   discoveredDirectories: string[];
   missingProjectDirectoryIds: string[];
+  renamedDirectoryCandidates: RenamedDirectoryCandidate[];
 };
 
 function App() {
@@ -37,6 +39,9 @@ function App() {
   const [missingProjectDirectoryIds, setMissingProjectDirectoryIds] = useState<
     string[]
   >([]);
+  const [renamedDirectoryCandidates, setRenamedDirectoryCandidates] = useState<
+    RenamedDirectoryCandidate[]
+  >([]);
 
   async function openWorkspaceFromPath(path: string) {
     const result = await openWorkspace(path);
@@ -44,6 +49,7 @@ function App() {
     setWorkspace(result.workspace);
     setDiscoveredDirectories(result.discoveredDirectories);
     setMissingProjectDirectoryIds(result.missingProjectDirectoryIds);
+    setRenamedDirectoryCandidates(result.renamedDirectoryCandidates);
     setSelectedProjectId(null);
     setDetailReturnView("board");
     setActiveView("board");
@@ -108,6 +114,7 @@ function App() {
 
         setDiscoveredDirectories(event.payload.discoveredDirectories);
         setMissingProjectDirectoryIds(event.payload.missingProjectDirectoryIds);
+        setRenamedDirectoryCandidates(event.payload.renamedDirectoryCandidates);
       },
     );
 
@@ -123,9 +130,10 @@ function App() {
           setWorkspacePath(openedPath);
           setWorkspace(openedWorkspace);
         }}
-        onWorkspaceReconciled={(directories, projectIds) => {
+        onWorkspaceReconciled={(directories, projectIds, candidates) => {
           setDiscoveredDirectories(directories);
           setMissingProjectDirectoryIds(projectIds);
+          setRenamedDirectoryCandidates(candidates);
         }}
       />
     );
@@ -140,6 +148,8 @@ function App() {
       onDiscoveredDirectoriesChanged={setDiscoveredDirectories}
       missingProjectDirectoryIds={missingProjectDirectoryIds}
       onMissingProjectDirectoryIdsChanged={setMissingProjectDirectoryIds}
+      renamedDirectoryCandidates={renamedDirectoryCandidates}
+      onRenamedDirectoryCandidatesChanged={setRenamedDirectoryCandidates}
       onProjectSelected={(projectId) => {
         setDetailReturnView(activeView);
         setSelectedProjectId(projectId);

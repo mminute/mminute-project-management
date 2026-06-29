@@ -642,8 +642,21 @@ p {
 
 .editor-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.folder-path-display {
+  min-width: 0;
+  max-width: min(680px, 100%);
+  margin-right: auto;
+  overflow: hidden;
+  color: #4d5961;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .modal-backdrop {
@@ -1072,6 +1085,15 @@ p {
   .title-display-field {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .editor-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .folder-path-display {
+    max-width: 100%;
   }
 
   .directory-list li {

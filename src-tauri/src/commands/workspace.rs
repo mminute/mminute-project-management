@@ -1,4 +1,5 @@
 use crate::domain::reconciliation::summarize_workspace_directories;
+use crate::domain::reconciliation::RenamedDirectoryCandidate;
 use crate::domain::sanitize::sanitize_directory_name;
 use crate::domain::workspace_file::{
     new_id, timestamp, IgnoredProjectDirectory, Project, ProjectMarkerFile, WorkspaceFile,
@@ -31,6 +32,7 @@ pub struct OpenWorkspaceResult {
     pub workspace: WorkspaceFile,
     pub discovered_directories: Vec<String>,
     pub missing_project_directory_ids: Vec<String>,
+    pub renamed_directory_candidates: Vec<RenamedDirectoryCandidate>,
     pub created: bool,
 }
 
@@ -40,6 +42,7 @@ pub struct WorkspaceMutationResult {
     pub workspace: WorkspaceFile,
     pub discovered_directories: Vec<String>,
     pub missing_project_directory_ids: Vec<String>,
+    pub renamed_directory_candidates: Vec<RenamedDirectoryCandidate>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +111,7 @@ pub fn open_workspace(app: AppHandle, path: String) -> Result<OpenWorkspaceResul
         workspace,
         discovered_directories: reconciliation_summary.discovered_directories,
         missing_project_directory_ids: reconciliation_summary.missing_project_directory_ids,
+        renamed_directory_candidates: reconciliation_summary.renamed_directory_candidates,
         created,
     })
 }
@@ -317,6 +321,43 @@ pub fn recreate_project_directory(
 }
 
 #[tauri::command]
+pub fn accept_project_directory_rename(
+    path: String,
+    project_id: String,
+    new_directory_name: String,
+) -> Result<WorkspaceMutationResult, String> {
+    validate_direct_child_name(&new_directory_name)?;
+
+    let workspace_path = PathBuf::from(path);
+    let directory_path = workspace_path.join(&new_directory_name);
+    if !directory_path.is_dir() {
+        return Err("Renamed directory does not exist.".to_string());
+    }
+
+    let marker = read_project_marker(&directory_path.join(PROJECT_MARKER_FILE_NAME))
+        .ok_or_else(|| "Renamed directory does not contain a project marker.".to_string())?;
+
+    let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
+    if marker.workspace_id != workspace.workspace_id || marker.project_id != project_id {
+        return Err("Project marker does not match this workspace project.".to_string());
+    }
+
+    let Some(project) = workspace
+        .projects
+        .iter_mut()
+        .find(|candidate| candidate.id == project_id)
+    else {
+        return Err("Project not found.".to_string());
+    };
+
+    project.directory_name = new_directory_name;
+    project.updated_at = timestamp();
+    workspace.updated_at = timestamp();
+
+    save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn import_directory(
     path: String,
     directory_name: String,
@@ -481,6 +522,7 @@ fn save_and_summarize(
         workspace,
         discovered_directories: reconciliation_summary.discovered_directories,
         missing_project_directory_ids: reconciliation_summary.missing_project_directory_ids,
+        renamed_directory_candidates: reconciliation_summary.renamed_directory_candidates,
     })
 }
 

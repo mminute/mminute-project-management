@@ -1,4 +1,6 @@
-use crate::domain::reconciliation::{summarize_workspace_directories, ReconciliationSummary};
+use crate::domain::reconciliation::{
+    summarize_workspace_directories, ReconciliationSummary, RenamedDirectoryCandidate,
+};
 use crate::domain::workspace_file::{WorkspaceFile, WORKSPACE_DATA_FILE_NAME};
 use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
@@ -28,6 +30,7 @@ struct WorkspaceReconciliationPayload {
     workspace_path: String,
     discovered_directories: Vec<String>,
     missing_project_directory_ids: Vec<String>,
+    renamed_directory_candidates: Vec<RenamedDirectoryCandidate>,
 }
 
 #[tauri::command]
@@ -130,6 +133,7 @@ fn reconciliation_payload(
         workspace_path: workspace_path.to_string_lossy().to_string(),
         discovered_directories: summary.discovered_directories,
         missing_project_directory_ids: summary.missing_project_directory_ids,
+        renamed_directory_candidates: summary.renamed_directory_candidates,
     }
 }
 
