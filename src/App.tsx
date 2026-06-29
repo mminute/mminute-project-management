@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { AppShell } from "./app/AppShell";
 import { type AppView, navigationItems } from "./app/navigation";
 import { LaunchView } from "./features/workspace/LaunchView";
+import { openWorkspace } from "./lib/api";
 import { type WorkspaceFileV1 } from "./types/workspace";
 import "./App.css";
+
+type AppMenuPayload = {
+  id: "file.openWorkspace";
+};
 
 function App() {
   const [activeView, setActiveView] = useState<AppView>("board");
@@ -17,6 +24,52 @@ function App() {
   const [discoveredDirectories, setDiscoveredDirectories] = useState<string[]>(
     [],
   );
+  const [missingProjectDirectoryIds, setMissingProjectDirectoryIds] = useState<
+    string[]
+  >([]);
+
+  async function openWorkspaceFromPath(path: string) {
+    const result = await openWorkspace(path);
+    setWorkspacePath(result.workspacePath);
+    setWorkspace(result.workspace);
+    setDiscoveredDirectories(result.discoveredDirectories);
+    setMissingProjectDirectoryIds(result.missingProjectDirectoryIds);
+    setSelectedProjectId(null);
+    setDetailReturnView("board");
+    setActiveView("board");
+  }
+
+  async function handleMenuOpenWorkspace() {
+    const selected = await open({
+      directory: true,
+      multiple: false,
+      title: "Choose workspace directory",
+    });
+
+    if (typeof selected !== "string") {
+      return;
+    }
+
+    try {
+      await openWorkspaceFromPath(selected);
+    } catch (error) {
+      window.alert(
+        error instanceof Error ? error.message : "Unable to open workspace.",
+      );
+    }
+  }
+
+  useEffect(() => {
+    const unlistenPromise = listen<AppMenuPayload>("app-menu", (event) => {
+      if (event.payload.id === "file.openWorkspace") {
+        void handleMenuOpenWorkspace();
+      }
+    });
+
+    return () => {
+      void unlistenPromise.then((unlisten) => unlisten());
+    };
+  }, []);
 
   if (!workspacePath || !workspace) {
     return (
@@ -25,7 +78,10 @@ function App() {
           setWorkspacePath(openedPath);
           setWorkspace(openedWorkspace);
         }}
-        onWorkspaceReconciled={setDiscoveredDirectories}
+        onWorkspaceReconciled={(directories, projectIds) => {
+          setDiscoveredDirectories(directories);
+          setMissingProjectDirectoryIds(projectIds);
+        }}
       />
     );
   }
@@ -37,6 +93,8 @@ function App() {
       onNavigate={setActiveView}
       discoveredDirectories={discoveredDirectories}
       onDiscoveredDirectoriesChanged={setDiscoveredDirectories}
+      missingProjectDirectoryIds={missingProjectDirectoryIds}
+      onMissingProjectDirectoryIdsChanged={setMissingProjectDirectoryIds}
       onProjectSelected={(projectId) => {
         setDetailReturnView(activeView);
         setSelectedProjectId(projectId);

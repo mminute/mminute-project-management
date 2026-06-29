@@ -9,12 +9,14 @@ export type OpenWorkspaceResult = {
   workspacePath: string;
   workspace: WorkspaceFileV1;
   discoveredDirectories: string[];
+  missingProjectDirectoryIds: string[];
   created: boolean;
 };
 
 export type WorkspaceMutationResult = {
   workspace: WorkspaceFileV1;
   discoveredDirectories: string[];
+  missingProjectDirectoryIds: string[];
 };
 
 export function getRecentWorkspaces() {
@@ -76,6 +78,13 @@ export type DeleteProjectInput = {
 
 export function deleteProject(path: string, input: DeleteProjectInput) {
   return invoke<WorkspaceMutationResult>("delete_project", { path, input });
+}
+
+export function recreateProjectDirectory(path: string, projectId: string) {
+  return invoke<WorkspaceMutationResult>("recreate_project_directory", {
+    path,
+    projectId,
+  });
 }
 
 export type RenameProjectDirectoryInput = {

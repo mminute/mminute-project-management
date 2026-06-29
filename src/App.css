@@ -245,6 +245,31 @@ p {
   overflow: auto;
 }
 
+.reconciliation-banner {
+  width: min(100%, 1280px);
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 auto 18px;
+  border: 1px solid #d9c27a;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #fff9e8;
+}
+
+.reconciliation-banner strong {
+  display: block;
+  font-size: 0.92rem;
+}
+
+.reconciliation-banner p {
+  margin-top: 2px;
+  color: #66552a;
+  font-size: 0.9rem;
+}
+
 .board-view,
 .content-view {
   width: min(100%, 1280px);
@@ -1008,6 +1033,11 @@ p {
 
   .app-main {
     padding: 18px;
+  }
+
+  .reconciliation-banner {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .view-heading {

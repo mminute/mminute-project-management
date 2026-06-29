@@ -1,15 +1,19 @@
 import { useState } from "react";
 import {
   deleteIgnoredDirectory,
+  deleteProject,
   ignoreDirectory,
   importDirectory,
+  recreateProjectDirectory,
   unignoreDirectory,
 } from "../../lib/api";
-import { type WorkspaceFileV1 } from "../../types/workspace";
+import { type Project, type WorkspaceFileV1 } from "../../types/workspace";
 
 type WorkspaceSettingsViewProps = {
   discoveredDirectories: string[];
+  missingProjectDirectoryIds: string[];
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
+  onMissingProjectDirectoryIdsChanged: (projectIds: string[]) => void;
   onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
   workspace: WorkspaceFileV1;
   workspacePath: string;
@@ -17,7 +21,9 @@ type WorkspaceSettingsViewProps = {
 
 export function WorkspaceSettingsView({
   discoveredDirectories,
+  missingProjectDirectoryIds,
   onDiscoveredDirectoriesChanged,
+  onMissingProjectDirectoryIdsChanged,
   onWorkspaceChanged,
   workspace,
   workspacePath,
@@ -27,6 +33,15 @@ export function WorkspaceSettingsView({
   const [confirmDeleteDirectory, setConfirmDeleteDirectory] = useState<
     string | null
   >(null);
+  const [confirmDeleteProjectId, setConfirmDeleteProjectId] = useState<
+    string | null
+  >(null);
+
+  const missingProjects = missingProjectDirectoryIds
+    .map((projectId) =>
+      workspace.projects.find((project) => project.id === projectId),
+    )
+    .filter((project): project is Project => project !== undefined);
 
   async function runDirectoryAction(
     directoryName: string,
@@ -47,10 +62,51 @@ export function WorkspaceSettingsView({
 
       onWorkspaceChanged(result.workspace);
       onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
       setConfirmDeleteDirectory(null);
       setStatus(`${directoryName} updated.`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : `Unable to update ${directoryName}.`);
+    } finally {
+      setBusyDirectory(null);
+    }
+  }
+
+  async function runMissingProjectAction(
+    projectId: string,
+    action: "recreate" | "deleteRecord",
+  ) {
+    const project = workspace.projects.find((candidate) => candidate.id === projectId);
+    if (!project) {
+      setStatus("Project record no longer exists.");
+      return;
+    }
+
+    setBusyDirectory(project.directoryName);
+    setStatus(
+      action === "recreate"
+        ? `Recreating ${project.directoryName}...`
+        : `Deleting ${project.title} record...`,
+    );
+
+    try {
+      const result =
+        action === "recreate"
+          ? await recreateProjectDirectory(workspacePath, projectId)
+          : await deleteProject(workspacePath, {
+              projectId,
+              deleteDirectory: false,
+            });
+
+      onWorkspaceChanged(result.workspace);
+      onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+      setConfirmDeleteProjectId(null);
+      setStatus(`${project.title} updated.`);
+    } catch (error) {
+      setStatus(
+        error instanceof Error ? error.message : `Unable to update ${project.title}.`,
+      );
     } finally {
       setBusyDirectory(null);
     }
@@ -101,6 +157,64 @@ export function WorkspaceSettingsView({
             </ul>
           ) : (
             <p>No untracked project directories found.</p>
+          )}
+        </section>
+
+        <section className="settings-section">
+          <h3>Missing project folders</h3>
+          {missingProjects.length > 0 ? (
+            <ul className="directory-list">
+              {missingProjects.map((project) => (
+                <li key={project.id}>
+                  <span>
+                    {project.title} ({project.directoryName})
+                  </span>
+                  <div className="row-actions">
+                    <button
+                      className="secondary-button"
+                      disabled={busyDirectory === project.directoryName}
+                      onClick={() => runMissingProjectAction(project.id, "recreate")}
+                      type="button"
+                    >
+                      Recreate Folder
+                    </button>
+                    {confirmDeleteProjectId === project.id ? (
+                      <>
+                        <button
+                          className="secondary-button"
+                          disabled={busyDirectory === project.directoryName}
+                          onClick={() => setConfirmDeleteProjectId(null)}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="danger-button"
+                          disabled={busyDirectory === project.directoryName}
+                          onClick={() =>
+                            runMissingProjectAction(project.id, "deleteRecord")
+                          }
+                          type="button"
+                        >
+                          Confirm Delete Record
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="secondary-button"
+                        disabled={busyDirectory === project.directoryName}
+                        onClick={() => setConfirmDeleteProjectId(project.id)}
+                        type="button"
+                      >
+                        Delete Record
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No missing project folders.</p>
           )}
         </section>
 

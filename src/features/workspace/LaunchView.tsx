@@ -5,7 +5,10 @@ import { type RecentWorkspace, type WorkspaceFileV1 } from "../../types/workspac
 
 type LaunchViewProps = {
   onWorkspaceOpened: (workspacePath: string, workspace: WorkspaceFileV1) => void;
-  onWorkspaceReconciled: (discoveredDirectories: string[]) => void;
+  onWorkspaceReconciled: (
+    discoveredDirectories: string[],
+    missingProjectDirectoryIds: string[],
+  ) => void;
 };
 
 export function LaunchView({
@@ -55,13 +58,19 @@ export function LaunchView({
     try {
       const result = await openWorkspace(pathToOpen);
       const discoveredCount = result.discoveredDirectories.length;
+      const missingCount = result.missingProjectDirectoryIds.length;
       setStatus(
         discoveredCount > 0
           ? `Workspace opened. ${discoveredCount} directories are available to import.`
+          : missingCount > 0
+            ? `Workspace opened. ${missingCount} project folders are missing.`
           : "Workspace opened.",
       );
       onWorkspaceOpened(result.workspacePath, result.workspace);
-      onWorkspaceReconciled(result.discoveredDirectories);
+      onWorkspaceReconciled(
+        result.discoveredDirectories,
+        result.missingProjectDirectoryIds,
+      );
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Unable to open workspace.");
     } finally {

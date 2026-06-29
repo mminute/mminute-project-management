@@ -1,3 +1,4 @@
+mod app_menu;
 mod commands;
 mod domain;
 mod fs;
@@ -7,6 +8,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let menu = app_menu::build_menu(app.handle())?;
+            app.set_menu(menu)?;
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            app_menu::handle_menu_event(app, event.id().as_ref());
+        })
         .invoke_handler(tauri::generate_handler![
             commands::workspace::create_project,
             commands::workspace::delete_ignored_directory,
@@ -15,6 +24,7 @@ pub fn run() {
             commands::workspace::ignore_directory,
             commands::workspace::import_directory,
             commands::workspace::open_workspace,
+            commands::workspace::recreate_project_directory,
             commands::workspace::rename_project_directory,
             commands::workspace::save_workspace,
             commands::workspace::unignore_directory,

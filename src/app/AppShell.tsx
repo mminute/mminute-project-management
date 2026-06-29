@@ -17,7 +17,9 @@ type AppShellProps = {
   detailReturnView: AppView;
   discoveredDirectories: string[];
   navigationItems: NavigationItem[];
+  missingProjectDirectoryIds: string[];
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
+  onMissingProjectDirectoryIdsChanged: (projectIds: string[]) => void;
   onNavigate: (view: AppView) => void;
   onProjectSelected: (projectId: string) => void;
   onSearchQueryChanged: (query: string) => void;
@@ -33,7 +35,9 @@ export function AppShell({
   detailReturnView,
   discoveredDirectories,
   navigationItems,
+  missingProjectDirectoryIds,
   onDiscoveredDirectoriesChanged,
+  onMissingProjectDirectoryIdsChanged,
   onNavigate,
   onProjectSelected,
   onSearchQueryChanged,
@@ -72,11 +76,21 @@ export function AppShell({
       </header>
 
       <main className="app-main">
+        {discoveredDirectories.length > 0 ||
+        missingProjectDirectoryIds.length > 0 ? (
+          <ReconciliationBanner
+            discoveredDirectoryCount={discoveredDirectories.length}
+            missingProjectDirectoryCount={missingProjectDirectoryIds.length}
+            onReview={() => onNavigate("workspace")}
+          />
+        ) : null}
         {renderView({
           activeView,
           detailReturnView,
           discoveredDirectories,
+          missingProjectDirectoryIds,
           onDiscoveredDirectoriesChanged,
+          onMissingProjectDirectoryIdsChanged,
           onNavigate,
           onProjectSelected,
           onSearchQueryChanged,
@@ -91,11 +105,55 @@ export function AppShell({
   );
 }
 
+type ReconciliationBannerProps = {
+  discoveredDirectoryCount: number;
+  missingProjectDirectoryCount: number;
+  onReview: () => void;
+};
+
+function ReconciliationBanner({
+  discoveredDirectoryCount,
+  missingProjectDirectoryCount,
+  onReview,
+}: ReconciliationBannerProps) {
+  const messageParts = [];
+
+  if (discoveredDirectoryCount > 0) {
+    messageParts.push(
+      `${discoveredDirectoryCount} untracked ${
+        discoveredDirectoryCount === 1 ? "directory" : "directories"
+      }`,
+    );
+  }
+
+  if (missingProjectDirectoryCount > 0) {
+    messageParts.push(
+      `${missingProjectDirectoryCount} missing project ${
+        missingProjectDirectoryCount === 1 ? "folder" : "folders"
+      }`,
+    );
+  }
+
+  return (
+    <section className="reconciliation-banner" aria-label="Workspace reconciliation">
+      <div>
+        <strong>Workspace needs review</strong>
+        <p>{messageParts.join(" and ")} detected.</p>
+      </div>
+      <button className="secondary-button" onClick={onReview} type="button">
+        Review
+      </button>
+    </section>
+  );
+}
+
 type RenderViewOptions = {
   activeView: AppView;
   detailReturnView: AppView;
   discoveredDirectories: string[];
+  missingProjectDirectoryIds: string[];
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
+  onMissingProjectDirectoryIdsChanged: (projectIds: string[]) => void;
   onNavigate: (view: AppView) => void;
   onProjectSelected: (projectId: string) => void;
   onSearchQueryChanged: (query: string) => void;
@@ -110,7 +168,9 @@ function renderView({
   activeView,
   detailReturnView,
   discoveredDirectories,
+  missingProjectDirectoryIds,
   onDiscoveredDirectoriesChanged,
+  onMissingProjectDirectoryIdsChanged,
   onNavigate,
   onProjectSelected,
   onSearchQueryChanged,
@@ -136,6 +196,7 @@ function renderView({
         <ProjectCreateView
           onCancel={() => onNavigate("board")}
           onDiscoveredDirectoriesChanged={onDiscoveredDirectoriesChanged}
+          onMissingProjectDirectoryIdsChanged={onMissingProjectDirectoryIdsChanged}
           onProjectCreated={(updatedWorkspace) => {
             onWorkspaceChanged(updatedWorkspace);
             onNavigate("board");
@@ -162,6 +223,7 @@ function renderView({
         <ProjectDetailView
           onBack={() => onNavigate(getSafeDetailReturnView(detailReturnView))}
           onDiscoveredDirectoriesChanged={onDiscoveredDirectoriesChanged}
+          onMissingProjectDirectoryIdsChanged={onMissingProjectDirectoryIdsChanged}
           onProjectDeleted={(updatedWorkspace) => {
             onWorkspaceChanged(updatedWorkspace);
             onNavigate(getSafeDetailReturnView(detailReturnView));
@@ -208,7 +270,9 @@ function renderView({
       return (
         <WorkspaceSettingsView
           discoveredDirectories={discoveredDirectories}
+          missingProjectDirectoryIds={missingProjectDirectoryIds}
           onDiscoveredDirectoriesChanged={onDiscoveredDirectoriesChanged}
+          onMissingProjectDirectoryIdsChanged={onMissingProjectDirectoryIdsChanged}
           onWorkspaceChanged={onWorkspaceChanged}
           workspace={workspace}
           workspacePath={workspacePath}

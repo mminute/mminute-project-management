@@ -25,7 +25,8 @@ V1 includes:
 - Icebox and Archive as special non-board views with editable labels.
 - Project creation, editing, deletion, and folder opening.
 - Drag/drop and keyboard-accessible movement.
-- Help menu with keyboard navigation instructions.
+- Native app menu integration with File and Help menu actions.
+- Help menu item with keyboard navigation instructions.
 - Simple fuzzy search across title, description, and tags.
 - Live filesystem watching with debounced reconciliation prompts.
 - Ignored directory management in a less-prominent workspace settings area.
@@ -68,7 +69,8 @@ The React frontend owns:
 - Project create/detail views.
 - Search UI.
 - Icebox and Archive views.
-- Help menu and keyboard navigation instructions.
+- Responding to native menu events for view navigation and workspace actions.
+- Help content with keyboard navigation instructions.
 - Workspace settings, including ignored directories.
 - Form validation and user confirmation flows.
 - Drag/drop and keyboard movement interactions.
@@ -80,6 +82,7 @@ The frontend should not directly perform filesystem operations. It should call T
 
 The Tauri backend owns:
 
+- Native app menu construction and menu event emission.
 - Selecting directories through native dialogs.
 - Reading and writing `mminute-project-manager.json`.
 - Creating, renaming, deleting, and opening project directories.
@@ -495,9 +498,17 @@ Use top navigation for:
 - Icebox.
 - Archive.
 - Workspace/settings.
-- Help.
 
-The Help area should include an option to open keyboard navigation instructions. These instructions should cover common keyboard-accessible workflows, especially movement actions that parallel drag/drop:
+Use the native app menu bar for application-level commands:
+
+- File:
+  - Open Workspace / Change Workspace.
+- Help:
+  - Keyboard Navigation.
+
+The File menu item should let the user open or change the active workspace using the same native directory picker and workspace load flow as the launch screen. When a workspace is already open, choosing another directory closes the current workspace in app state and opens the selected workspace as the new active workspace.
+
+The Help menu item should open the keyboard navigation instructions inside the app. These instructions should cover common keyboard-accessible workflows, especially movement actions that parallel drag/drop:
 
 - Moving cards across columns.
 - Moving cards within a column/swimlane.
@@ -692,6 +703,16 @@ stop_workspace_watcher(): Promise<void>
 
 Prefer command payloads that use structured input objects instead of long parameter lists.
 
+Native menu events should be emitted to the frontend for commands owned by React state:
+
+```ts
+type AppMenuEvent =
+  | { id: "file.openWorkspace" }
+  | { id: "help.keyboardNavigation" };
+```
+
+React should handle these events by opening/changing workspaces or navigating to the keyboard navigation help view. Rust should avoid directly mutating frontend navigation state.
+
 ## 19. UI Components And Libraries
 
 Recommended dependencies:
@@ -760,7 +781,6 @@ Before considering V1 complete, manually verify:
 
 - Install and configure shadcn/ui and styling foundation.
 - Add initial app shell with top navigation.
-- Add Help navigation placeholder.
 - Replace generated Tauri demo UI.
 - Define shared TypeScript workspace types.
 - Add initial Rust domain modules.
@@ -772,6 +792,7 @@ Before considering V1 complete, manually verify:
 - Implement workspace file load/create/save.
 - Add schema version and migration shell.
 - Build launch screen with recent workspace dropdown.
+- Add native File menu item for Open Workspace / Change Workspace.
 
 ### Phase 3 - Reconciliation And Directories
 
@@ -804,7 +825,7 @@ Before considering V1 complete, manually verify:
 - Add drag/drop card movement.
 - Add drag/drop column and swimlane reordering.
 - Add keyboard-accessible movement controls.
-- Add Help menu instructions for keyboard movement and reordering.
+- Add keyboard navigation instructions opened from the native Help menu.
 - Add move-to-Icebox and move-to-Archive actions.
 
 ### Phase 7 - Icebox, Archive, Search
@@ -827,6 +848,7 @@ Before considering V1 complete, manually verify:
 
 - Add save status and error handling.
 - Add blocker cycle warning.
+- Verify native File and Help menu behavior across macOS, Windows, and Linux.
 - Add tests for core domain logic.
 - Run app through manual verification checklist.
 - Clean up generated scaffold assets and unused code.

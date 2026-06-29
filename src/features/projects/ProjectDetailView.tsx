@@ -22,6 +22,7 @@ const priorityOptions: Priority[] = ["P0", "P1", "P2", "P3", "P4"];
 type ProjectDetailViewProps = {
   onBack: () => void;
   onDiscoveredDirectoriesChanged: (directories: string[]) => void;
+  onMissingProjectDirectoryIdsChanged: (projectIds: string[]) => void;
   onProjectDeleted: (workspace: WorkspaceFileV1) => void;
   onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
   project: Project;
@@ -32,6 +33,7 @@ type ProjectDetailViewProps = {
 export function ProjectDetailView({
   onBack,
   onDiscoveredDirectoriesChanged,
+  onMissingProjectDirectoryIdsChanged,
   onProjectDeleted,
   onWorkspaceChanged,
   project,
@@ -250,6 +252,7 @@ export function ProjectDetailView({
         });
         onWorkspaceChanged(result.workspace);
         onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+        onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
       }
 
       setTitleModalOpen(false);
@@ -292,6 +295,7 @@ export function ProjectDetailView({
         deleteDirectory,
       });
       onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
       onProjectDeleted(result.workspace);
     } catch (error) {
       setStatus(

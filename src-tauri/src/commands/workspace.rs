@@ -29,6 +29,7 @@ pub struct OpenWorkspaceResult {
     pub workspace_path: String,
     pub workspace: WorkspaceFile,
     pub discovered_directories: Vec<String>,
+    pub missing_project_directory_ids: Vec<String>,
     pub created: bool,
 }
 
@@ -37,6 +38,7 @@ pub struct OpenWorkspaceResult {
 pub struct WorkspaceMutationResult {
     pub workspace: WorkspaceFile,
     pub discovered_directories: Vec<String>,
+    pub missing_project_directory_ids: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -95,15 +97,16 @@ pub fn open_workspace(app: AppHandle, path: String) -> Result<OpenWorkspaceResul
         workspace
     };
 
-    let discovered_directories =
-        discover_directories(&workspace_path, &workspace).map_err(|error| error.to_string())?;
+    let reconciliation_summary = summarize_workspace_directories(&workspace_path, &workspace)
+        .map_err(|error| error.to_string())?;
 
     remember_workspace(&app, &workspace_path).map_err(|error| error.to_string())?;
 
     Ok(OpenWorkspaceResult {
         workspace_path: workspace_path.to_string_lossy().to_string(),
         workspace,
-        discovered_directories,
+        discovered_directories: reconciliation_summary.discovered_directories,
+        missing_project_directory_ids: reconciliation_summary.missing_project_directory_ids,
         created,
     })
 }
@@ -276,6 +279,43 @@ pub fn rename_project_directory(
 }
 
 #[tauri::command]
+pub fn recreate_project_directory(
+    path: String,
+    project_id: String,
+) -> Result<WorkspaceMutationResult, String> {
+    let workspace_path = PathBuf::from(path);
+    let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
+    let workspace_id = workspace.workspace_id.clone();
+
+    let Some(project) = workspace
+        .projects
+        .iter_mut()
+        .find(|candidate| candidate.id == project_id)
+    else {
+        return Err("Project not found.".to_string());
+    };
+
+    validate_direct_child_name(&project.directory_name)?;
+    let directory_path = workspace_path.join(&project.directory_name);
+    if directory_path.exists() {
+        return Err("Project directory already exists.".to_string());
+    }
+
+    fs::create_dir(&directory_path).map_err(|error| error.to_string())?;
+    write_project_marker(
+        &directory_path.join(PROJECT_MARKER_FILE_NAME),
+        &workspace_id,
+        &project.id,
+    )
+    .map_err(|error| error.to_string())?;
+
+    project.updated_at = timestamp();
+    workspace.updated_at = timestamp();
+
+    save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn import_directory(
     path: String,
     directory_name: String,
@@ -434,11 +474,12 @@ fn save_and_summarize(
     workspace: WorkspaceFile,
 ) -> io::Result<WorkspaceMutationResult> {
     save_workspace_file(&workspace_path.join(WORKSPACE_DATA_FILE_NAME), &workspace)?;
-    let discovered_directories = discover_directories(&workspace_path, &workspace)?;
+    let reconciliation_summary = summarize_workspace_directories(&workspace_path, &workspace)?;
 
     Ok(WorkspaceMutationResult {
         workspace,
-        discovered_directories,
+        discovered_directories: reconciliation_summary.discovered_directories,
+        missing_project_directory_ids: reconciliation_summary.missing_project_directory_ids,
     })
 }
 
@@ -497,10 +538,15 @@ fn validate_direct_child_name(directory_name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn discover_directories(
+struct DirectorySummary {
+    discovered_directories: Vec<String>,
+    missing_project_directory_ids: Vec<String>,
+}
+
+fn summarize_workspace_directories(
     workspace_path: &Path,
     workspace: &WorkspaceFile,
-) -> io::Result<Vec<String>> {
+) -> io::Result<DirectorySummary> {
     let mut discovered = Vec::new();
 
     for entry in fs::read_dir(workspace_path)? {
@@ -533,7 +579,19 @@ fn discover_directories(
     }
 
     discovered.sort();
-    Ok(discovered)
+
+    let mut missing_project_directory_ids = workspace
+        .projects
+        .iter()
+        .filter(|project| !workspace_path.join(&project.directory_name).is_dir())
+        .map(|project| project.id.clone())
+        .collect::<Vec<_>>();
+    missing_project_directory_ids.sort();
+
+    Ok(DirectorySummary {
+        discovered_directories: discovered,
+        missing_project_directory_ids,
+    })
 }
 
 fn remember_workspace(app: &AppHandle, workspace_path: &Path) -> io::Result<()> {
