@@ -483,6 +483,12 @@ p {
   padding: 10px;
 }
 
+.board-cell-drop-target {
+  background: #eef4f5;
+  outline: 2px dashed #7db0bd;
+  outline-offset: -5px;
+}
+
 .project-card {
   min-height: 116px;
   display: flex;
@@ -495,6 +501,25 @@ p {
   background: #ffffff;
   box-shadow: 0 1px 2px rgb(28 35 42 / 10%);
   cursor: pointer;
+}
+
+.project-card-draggable {
+  cursor: grab;
+  user-select: none;
+}
+
+.project-card-draggable:active {
+  cursor: grabbing;
+}
+
+.project-card-dragging {
+  opacity: 0.55;
+}
+
+.project-card-drop-target {
+  border-color: #327083;
+  outline: 2px dashed #7db0bd;
+  outline-offset: 3px;
 }
 
 .project-card:focus {

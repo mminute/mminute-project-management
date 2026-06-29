@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { saveWorkspace } from "../../lib/api";
 import { type Project, type WorkspaceFileV1 } from "../../types/workspace";
 
@@ -10,6 +10,17 @@ type BoardModalState =
   | { kind: "rename-swimlane"; swimlaneId: string; value: string }
   | { kind: "delete-swimlane"; swimlaneId: string }
   | null;
+
+type BoardDropTarget =
+  | { kind: "cell"; columnId: string; swimlaneId: string }
+  | { kind: "project"; projectId: string; columnId: string; swimlaneId: string };
+
+type DragSession = {
+  isDragging: boolean;
+  projectId: string;
+  startX: number;
+  startY: number;
+};
 
 type BoardPreviewProps = {
   onCreateProject: () => void;
@@ -28,7 +39,13 @@ export function BoardPreview({
 }: BoardPreviewProps) {
   const [status, setStatus] = useState("Board ready.");
   const [modalState, setModalState] = useState<BoardModalState>(null);
+  const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
+  const [dragOverTarget, setDragOverTarget] = useState<BoardDropTarget | null>(
+    null,
+  );
+  const dragSessionRef = useRef<DragSession | null>(null);
   const pendingCardFocusIdRef = useRef<string | null>(null);
+  const suppressNextCardClickIdRef = useRef<string | null>(null);
 
   async function persistWorkspace(updatedWorkspace: WorkspaceFileV1) {
     setStatus("Saving board...");
@@ -58,6 +75,10 @@ export function BoardPreview({
     card.focus();
     pendingCardFocusIdRef.current = null;
   }, [workspace.projects]);
+
+  useEffect(() => {
+    return () => removePointerDragListeners();
+  }, []);
 
   function handleModalSubmitted() {
     if (!modalState) {
@@ -315,6 +336,15 @@ export function BoardPreview({
     pendingCardFocusIdRef.current = projectId;
   }
 
+  function handleProjectOpened(projectId: string) {
+    if (suppressNextCardClickIdRef.current === projectId) {
+      suppressNextCardClickIdRef.current = null;
+      return;
+    }
+
+    onOpenProject(projectId);
+  }
+
   function handleProjectOrderMoved(project: Project, direction: -1 | 1) {
     const groupedProjects = workspace.projects
       .filter(
@@ -373,6 +403,185 @@ export function BoardPreview({
         targetSwimlane.id,
       ),
     });
+  }
+
+  function handleProjectDragStarted(projectId: string, event: React.PointerEvent) {
+    const target = event.target;
+    if (
+      event.button !== 0 ||
+      (target instanceof HTMLElement && target.closest("button"))
+    ) {
+      return;
+    }
+
+    dragSessionRef.current = {
+      isDragging: false,
+      projectId,
+      startX: event.clientX,
+      startY: event.clientY,
+    };
+    window.addEventListener("pointermove", handleWindowPointerMoved);
+    window.addEventListener("pointerup", handleWindowPointerReleased);
+    window.addEventListener("pointercancel", handleWindowPointerCanceled);
+  }
+
+  function handleWindowPointerMoved(event: PointerEvent) {
+    const dragSession = dragSessionRef.current;
+    if (!dragSession) {
+      return;
+    }
+
+    const movement = Math.hypot(
+      event.clientX - dragSession.startX,
+      event.clientY - dragSession.startY,
+    );
+    if (!dragSession.isDragging && movement < 5) {
+      return;
+    }
+
+    event.preventDefault();
+    dragSession.isDragging = true;
+    setDraggedProjectId(dragSession.projectId);
+    setDragOverTarget(getPointerDropTarget(event.clientX, event.clientY));
+  }
+
+  function handleWindowPointerReleased(event: PointerEvent) {
+    const dragSession = dragSessionRef.current;
+    if (!dragSession) {
+      return;
+    }
+
+    const target = getPointerDropTarget(event.clientX, event.clientY);
+    const shouldDrop = dragSession.isDragging && target !== null;
+    const projectId = dragSession.projectId;
+    removePointerDragListeners();
+    dragSessionRef.current = null;
+
+    if (shouldDrop) {
+      event.preventDefault();
+      suppressNextCardClickIdRef.current = projectId;
+      handleProjectDropped(projectId, target);
+      return;
+    }
+
+    handleProjectDragEnded();
+  }
+
+  function handleWindowPointerCanceled() {
+    removePointerDragListeners();
+    dragSessionRef.current = null;
+    handleProjectDragEnded();
+  }
+
+  function removePointerDragListeners() {
+    window.removeEventListener("pointermove", handleWindowPointerMoved);
+    window.removeEventListener("pointerup", handleWindowPointerReleased);
+    window.removeEventListener("pointercancel", handleWindowPointerCanceled);
+  }
+
+  function getPointerDropTarget(clientX: number, clientY: number) {
+    const element = document.elementFromPoint(clientX, clientY);
+    if (!(element instanceof HTMLElement)) {
+      return null;
+    }
+
+    const projectCard = element.closest<HTMLElement>("[data-project-card-id]");
+    const boardCell = element.closest<HTMLElement>("[data-board-cell='true']");
+    const columnId = boardCell?.dataset.columnId;
+    const swimlaneId = boardCell?.dataset.swimlaneId;
+
+    if (!columnId || !swimlaneId) {
+      return null;
+    }
+
+    const projectId = projectCard?.dataset.projectCardId;
+    if (projectId) {
+      return {
+        kind: "project",
+        projectId,
+        columnId,
+        swimlaneId,
+      } satisfies BoardDropTarget;
+    }
+
+    return {
+      kind: "cell",
+      columnId,
+      swimlaneId,
+    } satisfies BoardDropTarget;
+  }
+
+  function handleProjectDragEnded() {
+    setDraggedProjectId(null);
+    setDragOverTarget(null);
+  }
+
+  function handleProjectDropped(draggedProjectId: string, target: BoardDropTarget) {
+    const draggedProject = workspace.projects.find(
+      (project) => project.id === draggedProjectId,
+    );
+    if (
+      !draggedProject ||
+      (target.kind === "project" && target.projectId === draggedProjectId)
+    ) {
+      handleProjectDragEnded();
+      return;
+    }
+
+    const targetColumnId = target.columnId;
+    const targetSwimlaneId = target.swimlaneId;
+    const targetProjectId = target.kind === "project" ? target.projectId : null;
+    const targetProjects = workspace.projects
+      .filter(
+        (project) =>
+          project.id !== draggedProject.id &&
+          project.locationId === targetColumnId &&
+          project.swimlaneId === targetSwimlaneId,
+      )
+      .sort((left, right) => left.order - right.order);
+    const insertionIndex =
+      targetProjectId === null
+        ? targetProjects.length
+        : Math.max(
+            0,
+            targetProjects.findIndex((project) => project.id === targetProjectId),
+          );
+    const reorderedTargetProjects = [
+      ...targetProjects.slice(0, insertionIndex),
+      {
+        ...draggedProject,
+        locationId: targetColumnId,
+        swimlaneId: targetSwimlaneId,
+      },
+      ...targetProjects.slice(insertionIndex),
+    ];
+
+    const orderByProjectId = new Map(
+      reorderedTargetProjects.map((project, index) => [
+        project.id,
+        index + 1,
+      ]),
+    );
+
+    persistWorkspace({
+      ...workspace,
+      projects: workspace.projects.map((project) => {
+        const nextOrder = orderByProjectId.get(project.id);
+        if (nextOrder === undefined) {
+          return project;
+        }
+
+        return {
+          ...project,
+          locationId: targetColumnId,
+          swimlaneId: targetSwimlaneId,
+          order: nextOrder,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+      updatedAt: new Date().toISOString(),
+    });
+    handleProjectDragEnded();
   }
 
   return (
@@ -474,7 +683,7 @@ export function BoardPreview({
             onRename={() =>
               handleSwimlaneRenamed(swimlane.id, swimlane.label)
             }
-            onOpenProject={onOpenProject}
+            onOpenProject={handleProjectOpened}
             onMoveProjectDown={(project) => handleProjectOrderMoved(project, 1)}
             onMoveProjectLeft={(project) => handleProjectColumnMoved(project, -1)}
             onMoveProjectRight={(project) => handleProjectColumnMoved(project, 1)}
@@ -486,6 +695,9 @@ export function BoardPreview({
               handleProjectSwimlaneMoved(project, -1)
             }
             onKeyboardMove={(projectId) => queueCardFocus(projectId)}
+            draggedProjectId={draggedProjectId}
+            dragOverTarget={dragOverTarget}
+            onProjectDragStarted={handleProjectDragStarted}
             projects={workspace.projects}
             swimlaneId={swimlane.id}
           />
@@ -640,10 +852,13 @@ function BoardSwimlane({
   onMoveProjectSwimlaneDown,
   onMoveProjectSwimlaneUp,
   onKeyboardMove,
+  draggedProjectId,
+  dragOverTarget,
   onMoveProjectUp,
   onMoveDown,
   onMoveUp,
   onOpenProject,
+  onProjectDragStarted,
   onRename,
   projects,
   rowLabel,
@@ -661,10 +876,13 @@ function BoardSwimlane({
   onMoveProjectSwimlaneDown: (project: Project) => void;
   onMoveProjectSwimlaneUp: (project: Project) => void;
   onKeyboardMove: (projectId: string) => void;
+  draggedProjectId: string | null;
+  dragOverTarget: BoardDropTarget | null;
   onMoveProjectUp: (project: Project) => void;
   onMoveDown: () => void;
   onMoveUp: () => void;
   onOpenProject: (projectId: string) => void;
+  onProjectDragStarted: (projectId: string, event: React.PointerEvent) => void;
   onRename: () => void;
   projects: Project[];
   rowLabel: string;
@@ -706,10 +924,19 @@ function BoardSwimlane({
       </div>
       {columns.map((column) => (
         <div
-          className="board-cell"
+          className={
+            dragOverTarget?.kind === "cell" &&
+            dragOverTarget.columnId === column.id &&
+            dragOverTarget.swimlaneId === swimlaneId
+              ? "board-cell board-cell-drop-target"
+              : "board-cell"
+          }
           key={`${label}-${column.id}`}
           role="cell"
           aria-label={`${label}, ${column.label}`}
+          data-board-cell="true"
+          data-column-id={column.id}
+          data-swimlane-id={swimlaneId}
         >
           {(() => {
             const groupedProjects = projects
@@ -729,8 +956,19 @@ function BoardSwimlane({
                     columns.length - 1
                   }
                   canMoveUp={projectIndex > 0}
+                  dragState={
+                    draggedProjectId === project.id
+                      ? "dragging"
+                      : dragOverTarget?.kind === "project" &&
+                          dragOverTarget.projectId === project.id
+                        ? "drop-target"
+                        : null
+                  }
                   key={project.id}
                   onKeyboardMove={() => onKeyboardMove(project.id)}
+                  onDragStarted={(event) =>
+                    onProjectDragStarted(project.id, event)
+                  }
                   onMoveDown={onMoveProjectDown}
                   onMoveLeft={onMoveProjectLeft}
                   onMoveRight={onMoveProjectRight}
@@ -753,6 +991,8 @@ export function ProjectCard({
   canMoveLeft = true,
   canMoveRight = true,
   canMoveUp = true,
+  dragState = null,
+  onDragStarted,
   onMoveDown,
   onMoveLeft,
   onMoveRight,
@@ -767,6 +1007,8 @@ export function ProjectCard({
   canMoveLeft?: boolean;
   canMoveRight?: boolean;
   canMoveUp?: boolean;
+  dragState?: "dragging" | "drop-target" | null;
+  onDragStarted?: (event: React.PointerEvent) => void;
   onMoveDown?: (project: Project) => void;
   onMoveLeft?: (project: Project) => void;
   onMoveRight?: (project: Project) => void;
@@ -784,8 +1026,16 @@ export function ProjectCard({
   return (
     <article
       data-project-card-id={project.id}
-      className="project-card"
+      className={[
+        "project-card",
+        onDragStarted ? "project-card-draggable" : "",
+        dragState === "dragging" ? "project-card-dragging" : "",
+        dragState === "drop-target" ? "project-card-drop-target" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onClick={() => onOpenProject(project.id)}
+      onPointerDown={onDragStarted}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) {
           return;
