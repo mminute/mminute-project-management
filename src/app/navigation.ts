@@ -19,5 +19,4 @@ export const navigationItems: NavigationItem[] = [
   { id: "icebox", label: "Icebox" },
   { id: "archive", label: "Archive" },
   { id: "workspace", label: "Workspace" },
-  { id: "help", label: "Help" },
 ];

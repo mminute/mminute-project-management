@@ -1,16 +1,17 @@
 use serde::Serialize;
 use tauri::{
-    menu::{Menu, MenuItem, SubmenuBuilder},
+    menu::{Menu, MenuItem, SubmenuBuilder, HELP_SUBMENU_ID},
     AppHandle, Emitter, Runtime,
 };
 
 const FILE_OPEN_WORKSPACE_MENU_ID: &str = "file.openWorkspace";
+const HELP_KEYBOARD_NAVIGATION_MENU_ID: &str = "help.keyboardNavigation";
 const APP_MENU_EVENT: &str = "app-menu";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppMenuPayload {
-    id: &'static str,
+    id: String,
 }
 
 pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -36,15 +37,35 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         menu.insert(&file_menu, 0)?;
     }
 
+    let keyboard_navigation_item = MenuItem::with_id(
+        app,
+        HELP_KEYBOARD_NAVIGATION_MENU_ID,
+        "Keyboard Navigation",
+        true,
+        None::<&str>,
+    )?;
+
+    if let Some(help_menu) = menu
+        .get(HELP_SUBMENU_ID)
+        .and_then(|item| item.as_submenu().cloned())
+    {
+        help_menu.prepend(&keyboard_navigation_item)?;
+    } else {
+        let help_menu = SubmenuBuilder::with_id(app, HELP_SUBMENU_ID, "Help")
+            .item(&keyboard_navigation_item)
+            .build()?;
+        menu.append(&help_menu)?;
+    }
+
     Ok(menu)
 }
 
 pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event_id: &str) {
-    if event_id == FILE_OPEN_WORKSPACE_MENU_ID {
+    if event_id == FILE_OPEN_WORKSPACE_MENU_ID || event_id == HELP_KEYBOARD_NAVIGATION_MENU_ID {
         let _ = app.emit(
             APP_MENU_EVENT,
             AppMenuPayload {
-                id: FILE_OPEN_WORKSPACE_MENU_ID,
+                id: event_id.to_string(),
             },
         );
     }

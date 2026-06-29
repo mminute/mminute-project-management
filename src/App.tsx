@@ -9,7 +9,7 @@ import { type WorkspaceFileV1 } from "./types/workspace";
 import "./App.css";
 
 type AppMenuPayload = {
-  id: "file.openWorkspace";
+  id: "file.openWorkspace" | "help.keyboardNavigation";
 };
 
 function App() {
@@ -63,6 +63,11 @@ function App() {
     const unlistenPromise = listen<AppMenuPayload>("app-menu", (event) => {
       if (event.payload.id === "file.openWorkspace") {
         void handleMenuOpenWorkspace();
+        return;
+      }
+
+      if (event.payload.id === "help.keyboardNavigation") {
+        setActiveView("help");
       }
     });
 
