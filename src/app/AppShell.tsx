@@ -9,6 +9,7 @@ import { ProjectDetailView } from "../features/projects/ProjectDetailView";
 import { SearchView } from "../features/search/SearchView";
 import { PlaceholderView } from "../features/workspace/PlaceholderView";
 import { WorkspaceSettingsView } from "../features/workspace/WorkspaceSettingsView";
+import { saveWorkspace } from "../lib/api";
 import { type WorkspaceFileV1 } from "../types/workspace";
 import { type AppView, type NavigationItem } from "./navigation";
 
@@ -69,7 +70,7 @@ export function AppShell({
               onClick={() => onNavigate(item.id)}
               type="button"
             >
-              {item.label}
+              {getNavigationLabel(item, workspace)}
             </button>
           ))}
         </nav>
@@ -103,6 +104,14 @@ export function AppShell({
       </main>
     </div>
   );
+}
+
+function getNavigationLabel(item: NavigationItem, workspace: WorkspaceFileV1) {
+  if (item.id === "icebox" || item.id === "archive") {
+    return getSystemLocationLabel(workspace, item.id);
+  }
+
+  return item.label;
 }
 
 type ReconciliationBannerProps = {
@@ -250,6 +259,15 @@ function renderView({
           description="Projects outside the active board that you do not intend to work on right now."
           emptyMessage="No projects are in Icebox."
           eyebrow="Icebox"
+          onLabelChanged={(label) =>
+            updateSystemLocationLabel({
+              label,
+              onWorkspaceChanged,
+              systemLocationId: "icebox",
+              workspace,
+              workspacePath,
+            })
+          }
           onOpenProject={onProjectSelected}
           projects={getSystemLocationProjects(workspace, "icebox")}
           title={getSystemLocationLabel(workspace, "icebox")}
@@ -261,6 +279,15 @@ function renderView({
           description="Completed projects kept outside the active board for reference."
           emptyMessage="No projects are archived."
           eyebrow="Archive"
+          onLabelChanged={(label) =>
+            updateSystemLocationLabel({
+              label,
+              onWorkspaceChanged,
+              systemLocationId: "archive",
+              workspace,
+              workspacePath,
+            })
+          }
           onOpenProject={onProjectSelected}
           projects={getSystemLocationProjects(workspace, "archive")}
           title={getSystemLocationLabel(workspace, "archive")}
@@ -281,6 +308,33 @@ function renderView({
     case "help":
       return <HelpView />;
   }
+}
+
+type UpdateSystemLocationLabelOptions = {
+  label: string;
+  onWorkspaceChanged: (workspace: WorkspaceFileV1) => void;
+  systemLocationId: "icebox" | "archive";
+  workspace: WorkspaceFileV1;
+  workspacePath: string;
+};
+
+async function updateSystemLocationLabel({
+  label,
+  onWorkspaceChanged,
+  systemLocationId,
+  workspace,
+  workspacePath,
+}: UpdateSystemLocationLabelOptions) {
+  const updatedWorkspace = {
+    ...workspace,
+    systemLocations: workspace.systemLocations.map((location) =>
+      location.id === systemLocationId ? { ...location, label } : location,
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  await saveWorkspace(workspacePath, updatedWorkspace);
+  onWorkspaceChanged(updatedWorkspace);
 }
 
 function getSafeDetailReturnView(view: AppView) {

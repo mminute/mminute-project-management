@@ -334,6 +334,30 @@ p {
   color: #4d5961;
 }
 
+.inline-editor {
+  max-width: 680px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.inline-editor input {
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid #d2ccc1;
+  border-radius: 8px;
+  padding: 0 10px;
+  background: #ffffff;
+  color: #253038;
+}
+
+.inline-editor input:focus {
+  border-color: #327083;
+  outline: 3px solid #b9d8df;
+}
+
 .search-field {
   max-width: 720px;
   margin-top: 18px;
@@ -1060,7 +1084,8 @@ p {
   }
 
   .checklist-editor li,
-  .inline-entry {
+  .inline-entry,
+  .inline-editor {
     grid-template-columns: 1fr;
   }
 
