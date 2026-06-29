@@ -9,6 +9,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::workspace::create_project,
+            commands::workspace::delete_ignored_directory,
             commands::workspace::delete_project,
             commands::workspace::get_recent_workspaces,
             commands::workspace::ignore_directory,

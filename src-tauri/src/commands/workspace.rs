@@ -1,8 +1,8 @@
+use crate::domain::sanitize::sanitize_directory_name;
 use crate::domain::workspace_file::{
     new_id, timestamp, IgnoredProjectDirectory, Project, ProjectMarkerFile, WorkspaceFile,
     CURRENT_SCHEMA_VERSION, PROJECT_MARKER_FILE_NAME, WORKSPACE_DATA_FILE_NAME,
 };
-use crate::domain::sanitize::sanitize_directory_name;
 use crate::fs::atomic_write::write_string_atomically;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -397,14 +397,43 @@ pub fn unignore_directory(
     save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+pub fn delete_ignored_directory(
+    path: String,
+    directory_name: String,
+) -> Result<WorkspaceMutationResult, String> {
+    validate_direct_child_name(&directory_name)?;
+
+    let workspace_path = PathBuf::from(path);
+    let directory_path = workspace_path.join(&directory_name);
+    if !directory_path.is_dir() {
+        return Err("Ignored directory does not exist.".to_string());
+    }
+
+    let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
+    let is_ignored = workspace
+        .ignored_project_directories
+        .iter()
+        .any(|ignored| ignored.directory_name == directory_name);
+
+    if !is_ignored {
+        return Err("Directory is not ignored.".to_string());
+    }
+
+    fs::remove_dir_all(&directory_path).map_err(|error| error.to_string())?;
+    workspace
+        .ignored_project_directories
+        .retain(|ignored| ignored.directory_name != directory_name);
+    workspace.updated_at = timestamp();
+
+    save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())
+}
+
 fn save_and_summarize(
     workspace_path: PathBuf,
     workspace: WorkspaceFile,
 ) -> io::Result<WorkspaceMutationResult> {
-    save_workspace_file(
-        &workspace_path.join(WORKSPACE_DATA_FILE_NAME),
-        &workspace,
-    )?;
+    save_workspace_file(&workspace_path.join(WORKSPACE_DATA_FILE_NAME), &workspace)?;
     let discovered_directories = discover_directories(&workspace_path, &workspace)?;
 
     Ok(WorkspaceMutationResult {

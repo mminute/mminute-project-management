@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  deleteIgnoredDirectory,
   ignoreDirectory,
   importDirectory,
   unignoreDirectory,
@@ -23,10 +24,13 @@ export function WorkspaceSettingsView({
 }: WorkspaceSettingsViewProps) {
   const [status, setStatus] = useState("Workspace data is stored at the root.");
   const [busyDirectory, setBusyDirectory] = useState<string | null>(null);
+  const [confirmDeleteDirectory, setConfirmDeleteDirectory] = useState<
+    string | null
+  >(null);
 
   async function runDirectoryAction(
     directoryName: string,
-    action: "import" | "ignore" | "unignore",
+    action: "import" | "ignore" | "unignore" | "delete",
   ) {
     setBusyDirectory(directoryName);
     setStatus(`${actionDirectoryLabel(action)} ${directoryName}...`);
@@ -37,10 +41,13 @@ export function WorkspaceSettingsView({
           ? await importDirectory(workspacePath, directoryName)
           : action === "ignore"
             ? await ignoreDirectory(workspacePath, directoryName)
-            : await unignoreDirectory(workspacePath, directoryName);
+            : action === "unignore"
+              ? await unignoreDirectory(workspacePath, directoryName)
+              : await deleteIgnoredDirectory(workspacePath, directoryName);
 
       onWorkspaceChanged(result.workspace);
       onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      setConfirmDeleteDirectory(null);
       setStatus(`${directoryName} updated.`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : `Unable to update ${directoryName}.`);
@@ -104,16 +111,51 @@ export function WorkspaceSettingsView({
               {workspace.ignoredProjectDirectories.map((ignored) => (
                 <li key={ignored.directoryName}>
                   <span>{ignored.directoryName}</span>
-                  <button
-                    className="secondary-button"
-                    disabled={busyDirectory === ignored.directoryName}
-                    onClick={() =>
-                      runDirectoryAction(ignored.directoryName, "unignore")
-                    }
-                    type="button"
-                  >
-                    Unignore
-                  </button>
+                  <div className="row-actions">
+                    <button
+                      className="secondary-button"
+                      disabled={busyDirectory === ignored.directoryName}
+                      onClick={() =>
+                        runDirectoryAction(ignored.directoryName, "unignore")
+                      }
+                      type="button"
+                    >
+                      Unignore
+                    </button>
+                    {confirmDeleteDirectory === ignored.directoryName ? (
+                      <>
+                        <button
+                          className="secondary-button"
+                          disabled={busyDirectory === ignored.directoryName}
+                          onClick={() => setConfirmDeleteDirectory(null)}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="danger-button"
+                          disabled={busyDirectory === ignored.directoryName}
+                          onClick={() =>
+                            runDirectoryAction(ignored.directoryName, "delete")
+                          }
+                          type="button"
+                        >
+                          Confirm Delete
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="secondary-button"
+                        disabled={busyDirectory === ignored.directoryName}
+                        onClick={() =>
+                          setConfirmDeleteDirectory(ignored.directoryName)
+                        }
+                        type="button"
+                      >
+                        Delete Folder
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -130,7 +172,9 @@ export function WorkspaceSettingsView({
   );
 }
 
-function actionDirectoryLabel(action: "import" | "ignore" | "unignore") {
+function actionDirectoryLabel(
+  action: "import" | "ignore" | "unignore" | "delete",
+) {
   switch (action) {
     case "import":
       return "Importing";
@@ -138,5 +182,7 @@ function actionDirectoryLabel(action: "import" | "ignore" | "unignore") {
       return "Ignoring";
     case "unignore":
       return "Unignoring";
+    case "delete":
+      return "Deleting";
   }
 }

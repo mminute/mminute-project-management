@@ -50,6 +50,13 @@ export function unignoreDirectory(path: string, directoryName: string) {
   });
 }
 
+export function deleteIgnoredDirectory(path: string, directoryName: string) {
+  return invoke<WorkspaceMutationResult>("delete_ignored_directory", {
+    path,
+    directoryName,
+  });
+}
+
 export type CreateProjectInput = {
   title: string;
   description: string;
