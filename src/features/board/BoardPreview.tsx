@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { saveWorkspace } from "../../lib/api";
 import { type Project, type WorkspaceFileV1 } from "../../types/workspace";
 
@@ -28,6 +28,7 @@ export function BoardPreview({
 }: BoardPreviewProps) {
   const [status, setStatus] = useState("Board ready.");
   const [modalState, setModalState] = useState<BoardModalState>(null);
+  const pendingCardFocusIdRef = useRef<string | null>(null);
 
   async function persistWorkspace(updatedWorkspace: WorkspaceFileV1) {
     setStatus("Saving board...");
@@ -40,6 +41,23 @@ export function BoardPreview({
       setStatus(error instanceof Error ? error.message : "Unable to save board.");
     }
   }
+
+  useLayoutEffect(() => {
+    const projectId = pendingCardFocusIdRef.current;
+    if (!projectId) {
+      return;
+    }
+
+    const card = document.querySelector<HTMLElement>(
+      `[data-project-card-id="${projectId}"]`,
+    );
+    if (!card) {
+      return;
+    }
+
+    card.focus();
+    pendingCardFocusIdRef.current = null;
+  }, [workspace.projects]);
 
   function handleModalSubmitted() {
     if (!modalState) {
@@ -293,6 +311,10 @@ export function BoardPreview({
     });
   }
 
+  function queueCardFocus(projectId: string) {
+    pendingCardFocusIdRef.current = projectId;
+  }
+
   function handleProjectOrderMoved(project: Project, direction: -1 | 1) {
     const groupedProjects = workspace.projects
       .filter(
@@ -330,6 +352,26 @@ export function BoardPreview({
         return candidate;
       }),
       updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function handleProjectSwimlaneMoved(project: Project, direction: -1 | 1) {
+    const swimlaneIndex = workspace.swimlanes.findIndex(
+      (swimlane) => swimlane.id === project.swimlaneId,
+    );
+    const targetSwimlane = workspace.swimlanes[swimlaneIndex + direction];
+
+    if (!targetSwimlane) {
+      return;
+    }
+
+    updateProject(project.id, {
+      swimlaneId: targetSwimlane.id,
+      order: nextProjectOrder(
+        workspace.projects,
+        project.locationId,
+        targetSwimlane.id,
+      ),
     });
   }
 
@@ -437,6 +479,13 @@ export function BoardPreview({
             onMoveProjectLeft={(project) => handleProjectColumnMoved(project, -1)}
             onMoveProjectRight={(project) => handleProjectColumnMoved(project, 1)}
             onMoveProjectUp={(project) => handleProjectOrderMoved(project, -1)}
+            onMoveProjectSwimlaneDown={(project) =>
+              handleProjectSwimlaneMoved(project, 1)
+            }
+            onMoveProjectSwimlaneUp={(project) =>
+              handleProjectSwimlaneMoved(project, -1)
+            }
+            onKeyboardMove={(projectId) => queueCardFocus(projectId)}
             projects={workspace.projects}
             swimlaneId={swimlane.id}
           />
@@ -588,6 +637,9 @@ function BoardSwimlane({
   onMoveProjectDown,
   onMoveProjectLeft,
   onMoveProjectRight,
+  onMoveProjectSwimlaneDown,
+  onMoveProjectSwimlaneUp,
+  onKeyboardMove,
   onMoveProjectUp,
   onMoveDown,
   onMoveUp,
@@ -606,6 +658,9 @@ function BoardSwimlane({
   onMoveProjectDown: (project: Project) => void;
   onMoveProjectLeft: (project: Project) => void;
   onMoveProjectRight: (project: Project) => void;
+  onMoveProjectSwimlaneDown: (project: Project) => void;
+  onMoveProjectSwimlaneUp: (project: Project) => void;
+  onKeyboardMove: (projectId: string) => void;
   onMoveProjectUp: (project: Project) => void;
   onMoveDown: () => void;
   onMoveUp: () => void;
@@ -666,7 +721,7 @@ function BoardSwimlane({
               .sort((left, right) => left.order - right.order);
 
             return groupedProjects.map((project, projectIndex) => (
-                <ProjectCard
+              <ProjectCard
                   canMoveDown={projectIndex < groupedProjects.length - 1}
                   canMoveLeft={columns.findIndex((candidate) => candidate.id === column.id) > 0}
                   canMoveRight={
@@ -675,9 +730,12 @@ function BoardSwimlane({
                   }
                   canMoveUp={projectIndex > 0}
                   key={project.id}
+                  onKeyboardMove={() => onKeyboardMove(project.id)}
                   onMoveDown={onMoveProjectDown}
                   onMoveLeft={onMoveProjectLeft}
                   onMoveRight={onMoveProjectRight}
+                  onMoveSwimlaneDown={onMoveProjectSwimlaneDown}
+                  onMoveSwimlaneUp={onMoveProjectSwimlaneUp}
                   onMoveUp={onMoveProjectUp}
                   onOpenProject={onOpenProject}
                   project={project}
@@ -698,6 +756,9 @@ export function ProjectCard({
   onMoveDown,
   onMoveLeft,
   onMoveRight,
+  onMoveSwimlaneDown,
+  onMoveSwimlaneUp,
+  onKeyboardMove,
   onMoveUp,
   onOpenProject,
   project,
@@ -709,6 +770,9 @@ export function ProjectCard({
   onMoveDown?: (project: Project) => void;
   onMoveLeft?: (project: Project) => void;
   onMoveRight?: (project: Project) => void;
+  onMoveSwimlaneDown?: (project: Project) => void;
+  onMoveSwimlaneUp?: (project: Project) => void;
+  onKeyboardMove?: () => void;
   onMoveUp?: (project: Project) => void;
   onOpenProject: (projectId: string) => void;
   project: Project;
@@ -719,9 +783,56 @@ export function ProjectCard({
 
   return (
     <article
+      data-project-card-id={project.id}
       className="project-card"
       onClick={() => onOpenProject(project.id)}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) {
+          return;
+        }
+
+        if (event.altKey && event.key === "ArrowUp") {
+          event.preventDefault();
+          onKeyboardMove?.();
+          onMoveSwimlaneUp?.(project);
+          return;
+        }
+
+        if (event.altKey && event.key === "ArrowDown") {
+          event.preventDefault();
+          onKeyboardMove?.();
+          onMoveSwimlaneDown?.(project);
+          return;
+        }
+
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          onKeyboardMove?.();
+          onMoveLeft?.(project);
+          return;
+        }
+
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          onKeyboardMove?.();
+          onMoveRight?.(project);
+          return;
+        }
+
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          onKeyboardMove?.();
+          onMoveUp?.(project);
+          return;
+        }
+
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          onKeyboardMove?.();
+          onMoveDown?.(project);
+          return;
+        }
+
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           onOpenProject(project.id);

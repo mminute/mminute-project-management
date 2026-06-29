@@ -2,11 +2,9 @@ const keyboardSections = [
   {
     title: "Cards",
     actions: [
-      "Focus a card to expose movement actions.",
-      "Move cards left or right across board columns.",
-      "Move cards up or down within the current column and swimlane.",
-      "Move cards between swimlanes from the card action menu.",
-      "Move cards to Icebox or Archive from the card action menu.",
+      "Focus a card and use the arrow keys to move it across columns or within a swimlane.",
+      "Hold Option and press Up or Down to move a card between swimlanes.",
+      "Press Enter or Space to open the project detail view.",
     ],
   },
   {
