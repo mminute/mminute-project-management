@@ -420,6 +420,28 @@ p {
   justify-content: space-between;
 }
 
+.structure-draggable {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.structure-draggable:hover {
+  cursor: grab;
+}
+
+.structure-draggable:active {
+  cursor: grabbing;
+}
+
+.structure-dragging {
+  opacity: 0.55;
+}
+
+.structure-drop-target {
+  outline: 2px dashed #7db0bd;
+  outline-offset: -5px;
+}
+
 .column-heading,
 .swimlane-heading {
   gap: 10px;
@@ -457,6 +479,22 @@ p {
 .header-actions button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
+}
+
+.board-grid-structure-dragging .column-heading > *,
+.board-grid-structure-dragging .swimlane-heading > * {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-grid-structure-dragging .header-actions button,
+.board-grid-structure-dragging .header-actions button:hover,
+.board-grid-structure-dragging .header-actions button:focus {
+  background: #ffffff;
+  color: #40484f;
+  outline: none;
+  box-shadow: none;
 }
 
 .swimlane-heading {

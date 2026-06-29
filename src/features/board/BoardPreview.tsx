@@ -17,7 +17,8 @@ type BoardDropTarget =
 
 type DragSession = {
   isDragging: boolean;
-  projectId: string;
+  itemId: string;
+  kind: "column" | "project" | "swimlane";
   startX: number;
   startY: number;
 };
@@ -43,9 +44,18 @@ export function BoardPreview({
   const [dragOverTarget, setDragOverTarget] = useState<BoardDropTarget | null>(
     null,
   );
+  const [draggedColumnId, setDraggedColumnId] = useState<string | null>(null);
+  const [dragOverColumnId, setDragOverColumnId] = useState<string | null>(null);
+  const [draggedSwimlaneId, setDraggedSwimlaneId] = useState<string | null>(
+    null,
+  );
+  const [dragOverSwimlaneId, setDragOverSwimlaneId] = useState<string | null>(
+    null,
+  );
   const dragSessionRef = useRef<DragSession | null>(null);
   const pendingCardFocusIdRef = useRef<string | null>(null);
   const suppressNextCardClickIdRef = useRef<string | null>(null);
+  const isStructureDragging = draggedColumnId !== null || draggedSwimlaneId !== null;
 
   async function persistWorkspace(updatedWorkspace: WorkspaceFileV1) {
     setStatus("Saving board...");
@@ -406,6 +416,25 @@ export function BoardPreview({
   }
 
   function handleProjectDragStarted(projectId: string, event: React.PointerEvent) {
+    startPointerDrag("project", projectId, event);
+  }
+
+  function handleColumnDragStarted(columnId: string, event: React.PointerEvent) {
+    startPointerDrag("column", columnId, event);
+  }
+
+  function handleSwimlaneDragStarted(
+    swimlaneId: string,
+    event: React.PointerEvent,
+  ) {
+    startPointerDrag("swimlane", swimlaneId, event);
+  }
+
+  function startPointerDrag(
+    kind: DragSession["kind"],
+    itemId: string,
+    event: React.PointerEvent,
+  ) {
     const target = event.target;
     if (
       event.button !== 0 ||
@@ -416,7 +445,8 @@ export function BoardPreview({
 
     dragSessionRef.current = {
       isDragging: false,
-      projectId,
+      itemId,
+      kind,
       startX: event.clientX,
       startY: event.clientY,
     };
@@ -441,8 +471,7 @@ export function BoardPreview({
 
     event.preventDefault();
     dragSession.isDragging = true;
-    setDraggedProjectId(dragSession.projectId);
-    setDragOverTarget(getPointerDropTarget(event.clientX, event.clientY));
+    updatePointerDragState(dragSession, event.clientX, event.clientY);
   }
 
   function handleWindowPointerReleased(event: PointerEvent) {
@@ -452,31 +481,92 @@ export function BoardPreview({
     }
 
     const target = getPointerDropTarget(event.clientX, event.clientY);
-    const shouldDrop = dragSession.isDragging && target !== null;
-    const projectId = dragSession.projectId;
+    const projectId = dragSession.itemId;
+    const columnId = dragSession.itemId;
+    const swimlaneId = dragSession.itemId;
+    const columnDropTarget = getColumnDropTarget(event.clientX, event.clientY);
+    const swimlaneDropTarget = getSwimlaneDropTarget(
+      event.clientX,
+      event.clientY,
+    );
+    const shouldDropProject =
+      dragSession.kind === "project" && dragSession.isDragging && target !== null;
+    const shouldDropColumn =
+      dragSession.kind === "column" &&
+      dragSession.isDragging &&
+      columnDropTarget !== null;
+    const shouldDropSwimlane =
+      dragSession.kind === "swimlane" &&
+      dragSession.isDragging &&
+      swimlaneDropTarget !== null;
     removePointerDragListeners();
     dragSessionRef.current = null;
 
-    if (shouldDrop) {
+    if (shouldDropProject && target) {
       event.preventDefault();
       suppressNextCardClickIdRef.current = projectId;
       handleProjectDropped(projectId, target);
       return;
     }
 
-    handleProjectDragEnded();
+    if (shouldDropColumn && columnDropTarget) {
+      event.preventDefault();
+      handleColumnDropped(columnId, columnDropTarget);
+      return;
+    }
+
+    if (shouldDropSwimlane && swimlaneDropTarget) {
+      event.preventDefault();
+      handleSwimlaneDropped(swimlaneId, swimlaneDropTarget);
+      return;
+    }
+
+    handlePointerDragEnded();
   }
 
   function handleWindowPointerCanceled() {
     removePointerDragListeners();
     dragSessionRef.current = null;
-    handleProjectDragEnded();
+    handlePointerDragEnded();
   }
 
   function removePointerDragListeners() {
     window.removeEventListener("pointermove", handleWindowPointerMoved);
     window.removeEventListener("pointerup", handleWindowPointerReleased);
     window.removeEventListener("pointercancel", handleWindowPointerCanceled);
+  }
+
+  function updatePointerDragState(
+    dragSession: DragSession,
+    clientX: number,
+    clientY: number,
+  ) {
+    if (dragSession.kind === "project") {
+      setDraggedProjectId(dragSession.itemId);
+      setDragOverTarget(getPointerDropTarget(clientX, clientY));
+      setDraggedColumnId(null);
+      setDragOverColumnId(null);
+      setDraggedSwimlaneId(null);
+      setDragOverSwimlaneId(null);
+      return;
+    }
+
+    if (dragSession.kind === "column") {
+      setDraggedColumnId(dragSession.itemId);
+      setDragOverColumnId(getColumnDropTarget(clientX, clientY));
+      setDraggedProjectId(null);
+      setDragOverTarget(null);
+      setDraggedSwimlaneId(null);
+      setDragOverSwimlaneId(null);
+      return;
+    }
+
+    setDraggedSwimlaneId(dragSession.itemId);
+    setDragOverSwimlaneId(getSwimlaneDropTarget(clientX, clientY));
+    setDraggedProjectId(null);
+    setDragOverTarget(null);
+    setDraggedColumnId(null);
+    setDragOverColumnId(null);
   }
 
   function getPointerDropTarget(clientX: number, clientY: number) {
@@ -511,9 +601,37 @@ export function BoardPreview({
     } satisfies BoardDropTarget;
   }
 
-  function handleProjectDragEnded() {
+  function getColumnDropTarget(clientX: number, clientY: number) {
+    const element = document.elementFromPoint(clientX, clientY);
+    if (!(element instanceof HTMLElement)) {
+      return null;
+    }
+
+    return element.closest<HTMLElement>("[data-column-heading-id]")?.dataset
+      .columnHeadingId ?? null;
+  }
+
+  function getSwimlaneDropTarget(clientX: number, clientY: number) {
+    const element = document.elementFromPoint(clientX, clientY);
+    if (!(element instanceof HTMLElement)) {
+      return null;
+    }
+
+    return element.closest<HTMLElement>("[data-swimlane-heading-id]")?.dataset
+      .swimlaneHeadingId ?? null;
+  }
+
+  function handlePointerDragEnded() {
     setDraggedProjectId(null);
     setDragOverTarget(null);
+    setDraggedColumnId(null);
+    setDragOverColumnId(null);
+    setDraggedSwimlaneId(null);
+    setDragOverSwimlaneId(null);
+  }
+
+  function handleProjectDragEnded() {
+    handlePointerDragEnded();
   }
 
   function handleProjectDropped(draggedProjectId: string, target: BoardDropTarget) {
@@ -584,6 +702,52 @@ export function BoardPreview({
     handleProjectDragEnded();
   }
 
+  function handleColumnDropped(columnId: string, targetColumnId: string) {
+    const columnIndex = workspace.columns.findIndex(
+      (column) => column.id === columnId,
+    );
+    const targetIndex = workspace.columns.findIndex(
+      (column) => column.id === targetColumnId,
+    );
+
+    if (columnIndex < 0 || targetIndex < 0 || columnIndex === targetIndex) {
+      handlePointerDragEnded();
+      return;
+    }
+
+    persistWorkspace({
+      ...workspace,
+      columns: moveArrayItem(workspace.columns, columnIndex, targetIndex),
+      updatedAt: new Date().toISOString(),
+    });
+    handlePointerDragEnded();
+  }
+
+  function handleSwimlaneDropped(swimlaneId: string, targetSwimlaneId: string) {
+    const swimlaneIndex = workspace.swimlanes.findIndex(
+      (swimlane) => swimlane.id === swimlaneId,
+    );
+    const targetIndex = workspace.swimlanes.findIndex(
+      (swimlane) => swimlane.id === targetSwimlaneId,
+    );
+
+    if (
+      swimlaneIndex < 0 ||
+      targetIndex < 0 ||
+      swimlaneIndex === targetIndex
+    ) {
+      handlePointerDragEnded();
+      return;
+    }
+
+    persistWorkspace({
+      ...workspace,
+      swimlanes: moveArrayItem(workspace.swimlanes, swimlaneIndex, targetIndex),
+      updatedAt: new Date().toISOString(),
+    });
+    handlePointerDragEnded();
+  }
+
   return (
     <section className="board-view" aria-labelledby="board-heading">
       <div className="view-heading">
@@ -617,7 +781,11 @@ export function BoardPreview({
       </div>
 
       <div
-        className="board-grid"
+        className={
+          isStructureDragging
+            ? "board-grid board-grid-structure-dragging"
+            : "board-grid"
+        }
         role="table"
         aria-label="Kanban board"
         style={{
@@ -628,7 +796,20 @@ export function BoardPreview({
           Swimlane
         </div>
         {workspace.columns.map((column, columnIndex) => (
-          <div className="column-heading" key={column.id} role="columnheader">
+          <div
+            className={[
+              "column-heading",
+              "structure-draggable",
+              draggedColumnId === column.id ? "structure-dragging" : "",
+              dragOverColumnId === column.id ? "structure-drop-target" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            data-column-heading-id={column.id}
+            key={column.id}
+            onPointerDown={(event) => handleColumnDragStarted(column.id, event)}
+            role="columnheader"
+          >
             <span>{column.label}</span>
             <div className="header-actions">
               <button
@@ -697,7 +878,10 @@ export function BoardPreview({
             onKeyboardMove={(projectId) => queueCardFocus(projectId)}
             draggedProjectId={draggedProjectId}
             dragOverTarget={dragOverTarget}
+            draggedSwimlaneId={draggedSwimlaneId}
+            dragOverSwimlaneId={dragOverSwimlaneId}
             onProjectDragStarted={handleProjectDragStarted}
+            onSwimlaneDragStarted={handleSwimlaneDragStarted}
             projects={workspace.projects}
             swimlaneId={swimlane.id}
           />
@@ -854,11 +1038,14 @@ function BoardSwimlane({
   onKeyboardMove,
   draggedProjectId,
   dragOverTarget,
+  draggedSwimlaneId,
+  dragOverSwimlaneId,
   onMoveProjectUp,
   onMoveDown,
   onMoveUp,
   onOpenProject,
   onProjectDragStarted,
+  onSwimlaneDragStarted,
   onRename,
   projects,
   rowLabel,
@@ -878,11 +1065,17 @@ function BoardSwimlane({
   onKeyboardMove: (projectId: string) => void;
   draggedProjectId: string | null;
   dragOverTarget: BoardDropTarget | null;
+  draggedSwimlaneId: string | null;
+  dragOverSwimlaneId: string | null;
   onMoveProjectUp: (project: Project) => void;
   onMoveDown: () => void;
   onMoveUp: () => void;
   onOpenProject: (projectId: string) => void;
   onProjectDragStarted: (projectId: string, event: React.PointerEvent) => void;
+  onSwimlaneDragStarted: (
+    swimlaneId: string,
+    event: React.PointerEvent,
+  ) => void;
   onRename: () => void;
   projects: Project[];
   rowLabel: string;
@@ -890,7 +1083,20 @@ function BoardSwimlane({
 }) {
   return (
     <>
-      <div aria-label={rowLabel} className="swimlane-heading" role="rowheader">
+      <div
+        aria-label={rowLabel}
+        className={[
+          "swimlane-heading",
+          "structure-draggable",
+          draggedSwimlaneId === swimlaneId ? "structure-dragging" : "",
+          dragOverSwimlaneId === swimlaneId ? "structure-drop-target" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        data-swimlane-heading-id={swimlaneId}
+        onPointerDown={(event) => onSwimlaneDragStarted(swimlaneId, event)}
+        role="rowheader"
+      >
         <div className="header-actions">
           <button
             aria-label={`Move ${rowLabel} up`}
