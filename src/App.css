@@ -497,6 +497,26 @@ p {
   box-shadow: none;
 }
 
+.board-grid-project-dragging,
+.board-grid-project-dragging * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.board-grid-project-dragging .project-card > * {
+  pointer-events: none;
+}
+
+.board-grid-project-dragging .card-actions button,
+.board-grid-project-dragging .card-actions button:hover,
+.board-grid-project-dragging .card-actions button:focus {
+  background: #fbfaf7;
+  color: #40484f;
+  outline: none;
+  box-shadow: none;
+}
+
 .swimlane-heading {
   min-height: 156px;
   flex-direction: column;
@@ -539,6 +559,9 @@ p {
   background: #ffffff;
   box-shadow: 0 1px 2px rgb(28 35 42 / 10%);
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .project-card-draggable {
@@ -552,6 +575,13 @@ p {
 
 .project-card-dragging {
   opacity: 0.55;
+}
+
+.card-drop-indicator {
+  height: 0;
+  border-top: 3px solid #327083;
+  border-radius: 999px;
+  margin: 2px 0;
 }
 
 .project-card-drop-target {
