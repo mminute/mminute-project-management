@@ -8,6 +8,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(fs::watcher::WorkspaceWatcherState::default())
         .setup(|app| {
             let menu = app_menu::build_menu(app.handle())?;
             app.set_menu(menu)?;
@@ -27,6 +28,8 @@ pub fn run() {
             commands::workspace::recreate_project_directory,
             commands::workspace::rename_project_directory,
             commands::workspace::save_workspace,
+            fs::watcher::start_workspace_watcher,
+            fs::watcher::stop_workspace_watcher,
             commands::workspace::unignore_directory,
             commands::workspace::workspace_data_file_name
         ])

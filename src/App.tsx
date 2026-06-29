@@ -4,12 +4,22 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { AppShell } from "./app/AppShell";
 import { type AppView, navigationItems } from "./app/navigation";
 import { LaunchView } from "./features/workspace/LaunchView";
-import { openWorkspace } from "./lib/api";
+import {
+  openWorkspace,
+  startWorkspaceWatcher,
+  stopWorkspaceWatcher,
+} from "./lib/api";
 import { type WorkspaceFileV1 } from "./types/workspace";
 import "./App.css";
 
 type AppMenuPayload = {
   id: "file.openWorkspace" | "help.keyboardNavigation";
+};
+
+type WorkspaceReconciliationPayload = {
+  workspacePath: string;
+  discoveredDirectories: string[];
+  missingProjectDirectoryIds: string[];
 };
 
 function App() {
@@ -75,6 +85,36 @@ function App() {
       void unlistenPromise.then((unlisten) => unlisten());
     };
   }, []);
+
+  useEffect(() => {
+    if (!workspacePath) {
+      return;
+    }
+
+    void startWorkspaceWatcher(workspacePath);
+
+    return () => {
+      void stopWorkspaceWatcher();
+    };
+  }, [workspacePath]);
+
+  useEffect(() => {
+    const unlistenPromise = listen<WorkspaceReconciliationPayload>(
+      "workspace-reconciliation",
+      (event) => {
+        if (event.payload.workspacePath !== workspacePath) {
+          return;
+        }
+
+        setDiscoveredDirectories(event.payload.discoveredDirectories);
+        setMissingProjectDirectoryIds(event.payload.missingProjectDirectoryIds);
+      },
+    );
+
+    return () => {
+      void unlistenPromise.then((unlisten) => unlisten());
+    };
+  }, [workspacePath]);
 
   if (!workspacePath || !workspace) {
     return (

@@ -31,6 +31,14 @@ export function saveWorkspace(path: string, workspace: WorkspaceFileV1) {
   return invoke<void>("save_workspace", { path, workspace });
 }
 
+export function startWorkspaceWatcher(path: string) {
+  return invoke<void>("start_workspace_watcher", { path });
+}
+
+export function stopWorkspaceWatcher() {
+  return invoke<void>("stop_workspace_watcher");
+}
+
 export function importDirectory(path: string, directoryName: string) {
   return invoke<WorkspaceMutationResult>("import_directory", {
     path,

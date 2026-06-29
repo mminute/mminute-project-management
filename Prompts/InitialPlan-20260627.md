@@ -542,7 +542,7 @@ Icebox and Archive are separate views.
 
 They use the same card presentation style as the primary board. Cards open the same project detail view.
 
-Projects in Icebox and Archive retain swimlane and order context for when they are moved back to the board.
+Projects in Icebox and Archive retain swimlane and order context. Users move projects into or out of Icebox and Archive from the project detail Location control, not from direct list-card actions in the Icebox or Archive views.
 
 ## 12. Movement And Accessibility
 
@@ -566,7 +566,6 @@ At minimum:
 - Move card left/right across columns.
 - Move card up/down within the current column/swimlane.
 - Move card between swimlanes.
-- Move card to Icebox or Archive through an action menu.
 - Reorder columns and swimlanes through accessible controls or command menus.
 - Link or menu access to keyboard navigation instructions from the Help menu.
 
@@ -771,7 +770,7 @@ Before considering V1 complete, manually verify:
 - Moving cards by drag/drop.
 - Moving cards by keyboard.
 - Reordering columns and swimlanes.
-- Icebox and Archive movement.
+- Moving projects into and out of Icebox and Archive from project detail.
 - Search results.
 - Save failure display if simulated.
 
@@ -826,7 +825,7 @@ Before considering V1 complete, manually verify:
 - Add drag/drop column and swimlane reordering.
 - Add keyboard-accessible movement controls.
 - Add keyboard navigation instructions opened from the native Help menu.
-- Add move-to-Icebox and move-to-Archive actions.
+- Support changing project Location in project detail, including Icebox and Archive.
 
 ### Phase 7 - Icebox, Archive, Search
 
