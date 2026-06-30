@@ -4,6 +4,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const WORKSPACE_DATA_FILE_NAME: &str = "mminute-project-manager.json";
 pub const PROJECT_MARKER_FILE_NAME: &str = ".mminute-project.json";
+pub const ARCHIVE_DIRECTORY_NAME: &str = "ARCHIVE";
+pub const ICEBOX_DIRECTORY_NAME: &str = "ICEBOX";
 pub const CURRENT_SCHEMA_VERSION: u16 = 1;
 static ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 

@@ -1,7 +1,9 @@
 use crate::domain::reconciliation::{
     summarize_workspace_directories, ReconciliationSummary, RenamedDirectoryCandidate,
 };
-use crate::domain::workspace_file::{WorkspaceFile, WORKSPACE_DATA_FILE_NAME};
+use crate::domain::workspace_file::{
+    WorkspaceFile, ARCHIVE_DIRECTORY_NAME, ICEBOX_DIRECTORY_NAME, WORKSPACE_DATA_FILE_NAME,
+};
 use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 use std::fs;
@@ -59,6 +61,14 @@ pub fn start_workspace_watcher(
     watcher
         .watch(&workspace_path, RecursiveMode::NonRecursive)
         .map_err(|error| error.to_string())?;
+    for system_directory_name in [ARCHIVE_DIRECTORY_NAME, ICEBOX_DIRECTORY_NAME] {
+        let system_path = workspace_path.join(system_directory_name);
+        if system_path.is_dir() {
+            watcher
+                .watch(&system_path, RecursiveMode::NonRecursive)
+                .map_err(|error| error.to_string())?;
+        }
+    }
 
     let app_for_thread = app.clone();
     let watched_path = workspace_path.clone();

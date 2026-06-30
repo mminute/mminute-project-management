@@ -3,7 +3,8 @@ use crate::domain::reconciliation::RenamedDirectoryCandidate;
 use crate::domain::sanitize::sanitize_directory_name;
 use crate::domain::workspace_file::{
     new_id, timestamp, IgnoredProjectDirectory, Project, ProjectMarkerFile, WorkspaceFile,
-    CURRENT_SCHEMA_VERSION, PROJECT_MARKER_FILE_NAME, WORKSPACE_DATA_FILE_NAME,
+    ARCHIVE_DIRECTORY_NAME, CURRENT_SCHEMA_VERSION, ICEBOX_DIRECTORY_NAME,
+    PROJECT_MARKER_FILE_NAME, WORKSPACE_DATA_FILE_NAME,
 };
 use crate::fs::atomic_write::write_string_atomically;
 use serde::{Deserialize, Serialize};
@@ -71,6 +72,13 @@ pub struct RenameProjectDirectoryInput {
     pub new_directory_name: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveProjectLocationInput {
+    pub project_id: String,
+    pub workspace: WorkspaceFile,
+}
+
 #[tauri::command]
 pub fn get_recent_workspaces(app: AppHandle) -> Result<Vec<RecentWorkspace>, String> {
     read_recent_workspaces(&app).map_err(|error| error.to_string())
@@ -82,6 +90,7 @@ pub fn open_workspace(app: AppHandle, path: String) -> Result<OpenWorkspaceResul
     if !workspace_path.is_dir() {
         return Err("Workspace path must be a directory.".to_string());
     }
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
 
     let data_path = workspace_path.join(WORKSPACE_DATA_FILE_NAME);
     let created = !data_path.exists();
@@ -120,7 +129,9 @@ pub fn open_workspace(app: AppHandle, path: String) -> Result<OpenWorkspaceResul
 
 #[tauri::command]
 pub fn save_workspace(path: String, workspace: WorkspaceFile) -> Result<(), String> {
-    let data_path = PathBuf::from(path).join(WORKSPACE_DATA_FILE_NAME);
+    let workspace_path = PathBuf::from(path);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
+    let data_path = workspace_path.join(WORKSPACE_DATA_FILE_NAME);
     save_workspace_file(&data_path, &workspace).map_err(|error| error.to_string())
 }
 
@@ -138,6 +149,7 @@ pub fn create_project(
     validate_direct_child_name(&directory_name)?;
 
     let workspace_path = PathBuf::from(path);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
     let directory_path = workspace_path.join(&directory_name);
     if directory_path.exists() {
         return Err("A directory with that project name already exists.".to_string());
@@ -195,6 +207,7 @@ pub fn delete_project(
     input: DeleteProjectInput,
 ) -> Result<WorkspaceMutationResult, String> {
     let workspace_path = PathBuf::from(path);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
     let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
 
     let Some(project_index) = workspace
@@ -207,23 +220,23 @@ pub fn delete_project(
 
     let project = workspace.projects.remove(project_index);
     validate_direct_child_name(&project.directory_name)?;
-    let directory_path = workspace_path.join(&project.directory_name);
+    let directory_path = project_directory_path(&workspace_path, &workspace, &project);
 
     if input.delete_directory {
         if directory_path.exists() {
             fs::remove_dir_all(&directory_path).map_err(|error| error.to_string())?;
         }
     } else if directory_path.is_dir() {
-        let already_ignored = workspace
-            .ignored_project_directories
-            .iter()
-            .any(|ignored| ignored.directory_name == project.directory_name);
+        let already_ignored = workspace.ignored_project_directories.iter().any(|ignored| {
+            ignored.directory_name == project_relative_directory_name(&workspace, &project)
+        });
 
         if !already_ignored {
+            let ignored_directory_name = project_relative_directory_name(&workspace, &project);
             workspace
                 .ignored_project_directories
                 .push(IgnoredProjectDirectory {
-                    directory_name: project.directory_name,
+                    directory_name: ignored_directory_name,
                     marker_project_id: Some(project.id),
                     ignored_at: timestamp(),
                 });
@@ -250,25 +263,30 @@ pub fn rename_project_directory(
     validate_direct_child_name(&sanitized_directory_name)?;
 
     let workspace_path = PathBuf::from(path);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
     let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
 
-    let Some(project) = workspace
+    let Some(project_index) = workspace
         .projects
         .iter_mut()
-        .find(|project| project.id == input.project_id)
+        .position(|project| project.id == input.project_id)
     else {
         return Err("Project not found.".to_string());
     };
+    let project_snapshot = workspace.projects[project_index].clone();
 
-    if project.directory_name == sanitized_directory_name {
+    if project_snapshot.directory_name == sanitized_directory_name {
         return save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string());
     }
 
-    let old_directory_name = project.directory_name.clone();
+    let old_directory_name = project_snapshot.directory_name.clone();
     validate_direct_child_name(&old_directory_name)?;
 
-    let old_directory_path = workspace_path.join(&old_directory_name);
-    let new_directory_path = workspace_path.join(&sanitized_directory_name);
+    let old_directory_path = project_directory_path(&workspace_path, &workspace, &project_snapshot);
+    let new_directory_path = old_directory_path
+        .parent()
+        .ok_or_else(|| "Unable to resolve project directory parent.".to_string())?
+        .join(&sanitized_directory_name);
 
     if !old_directory_path.is_dir() {
         return Err("Current project directory does not exist.".to_string());
@@ -280,6 +298,7 @@ pub fn rename_project_directory(
 
     fs::rename(&old_directory_path, &new_directory_path).map_err(|error| error.to_string())?;
 
+    let project = &mut workspace.projects[project_index];
     project.directory_name = sanitized_directory_name;
     project.updated_at = timestamp();
     workspace.updated_at = timestamp();
@@ -293,19 +312,21 @@ pub fn recreate_project_directory(
     project_id: String,
 ) -> Result<WorkspaceMutationResult, String> {
     let workspace_path = PathBuf::from(path);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
     let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
     let workspace_id = workspace.workspace_id.clone();
 
-    let Some(project) = workspace
+    let Some(project_index) = workspace
         .projects
-        .iter_mut()
-        .find(|candidate| candidate.id == project_id)
+        .iter()
+        .position(|candidate| candidate.id == project_id)
     else {
         return Err("Project not found.".to_string());
     };
+    let project_snapshot = workspace.projects[project_index].clone();
 
-    validate_direct_child_name(&project.directory_name)?;
-    let directory_path = workspace_path.join(&project.directory_name);
+    validate_direct_child_name(&project_snapshot.directory_name)?;
+    let directory_path = project_directory_path(&workspace_path, &workspace, &project_snapshot);
     if directory_path.exists() {
         return Err("Project directory already exists.".to_string());
     }
@@ -314,10 +335,11 @@ pub fn recreate_project_directory(
     write_project_marker(
         &directory_path.join(PROJECT_MARKER_FILE_NAME),
         &workspace_id,
-        &project.id,
+        &project_snapshot.id,
     )
     .map_err(|error| error.to_string())?;
 
+    let project = &mut workspace.projects[project_index];
     project.updated_at = timestamp();
     workspace.updated_at = timestamp();
 
@@ -330,10 +352,10 @@ pub fn accept_project_directory_rename(
     project_id: String,
     new_directory_name: String,
 ) -> Result<WorkspaceMutationResult, String> {
-    validate_direct_child_name(&new_directory_name)?;
-
     let workspace_path = PathBuf::from(path);
-    let directory_path = workspace_path.join(&new_directory_name);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
+    let resolved_directory = resolve_relative_project_directory(&new_directory_name)?;
+    let directory_path = resolved_directory.to_path(&workspace_path);
     if !directory_path.is_dir() {
         return Err("Renamed directory does not exist.".to_string());
     }
@@ -346,15 +368,41 @@ pub fn accept_project_directory_rename(
         return Err("Project marker does not match this workspace project.".to_string());
     }
 
-    let Some(project) = workspace
+    let Some(project_index) = workspace
         .projects
-        .iter_mut()
-        .find(|candidate| candidate.id == project_id)
+        .iter()
+        .position(|candidate| candidate.id == project_id)
     else {
         return Err("Project not found.".to_string());
     };
 
-    project.directory_name = new_directory_name;
+    let next_location_id = if let Some(location_id) = system_location_id_for_directory(
+        &workspace,
+        resolved_directory.parent_directory_name.as_deref(),
+    ) {
+        Some(location_id)
+    } else if system_directory_name_for_location(
+        &workspace,
+        &workspace.projects[project_index].location_id,
+    )
+    .is_some()
+    {
+        Some(
+            workspace
+                .columns
+                .first()
+                .map(|column| column.id.clone())
+                .ok_or_else(|| "Workspace must have at least one column.".to_string())?,
+        )
+    } else {
+        None
+    };
+
+    let project = &mut workspace.projects[project_index];
+    project.directory_name = resolved_directory.directory_name;
+    if let Some(location_id) = next_location_id {
+        project.location_id = location_id;
+    }
     project.updated_at = timestamp();
     workspace.updated_at = timestamp();
 
@@ -366,10 +414,11 @@ pub fn import_directory(
     path: String,
     directory_name: String,
 ) -> Result<WorkspaceMutationResult, String> {
-    validate_direct_child_name(&directory_name)?;
+    let resolved_directory = resolve_relative_project_directory(&directory_name)?;
 
     let workspace_path = PathBuf::from(path);
-    let directory_path = workspace_path.join(&directory_name);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
+    let directory_path = resolved_directory.to_path(&workspace_path);
     if !directory_path.is_dir() {
         return Err("Directory to import does not exist.".to_string());
     }
@@ -378,7 +427,7 @@ pub fn import_directory(
     if workspace
         .projects
         .iter()
-        .any(|project| project.directory_name == directory_name)
+        .any(|project| project.directory_name == resolved_directory.directory_name)
     {
         return Err("Directory is already tracked as a project.".to_string());
     }
@@ -390,16 +439,18 @@ pub fn import_directory(
         .unwrap_or_else(|| new_id("project"));
 
     let now = timestamp();
+    let location_id = system_location_id_for_directory(
+        &workspace,
+        resolved_directory.parent_directory_name.as_deref(),
+    )
+    .or_else(|| workspace.columns.first().map(|column| column.id.clone()))
+    .ok_or_else(|| "Workspace must have at least one column.".to_string())?;
     let project = Project {
         id: project_id.clone(),
-        title: directory_name.clone(),
+        title: resolved_directory.directory_name.clone(),
         description: String::new(),
-        directory_name: directory_name.clone(),
-        location_id: workspace
-            .columns
-            .first()
-            .map(|column| column.id.clone())
-            .ok_or_else(|| "Workspace must have at least one column.".to_string())?,
+        directory_name: resolved_directory.directory_name.clone(),
+        location_id,
         swimlane_id: workspace
             .swimlanes
             .iter()
@@ -436,10 +487,11 @@ pub fn ignore_directory(
     path: String,
     directory_name: String,
 ) -> Result<WorkspaceMutationResult, String> {
-    validate_direct_child_name(&directory_name)?;
+    let resolved_directory = resolve_relative_project_directory(&directory_name)?;
 
     let workspace_path = PathBuf::from(path);
-    let directory_path = workspace_path.join(&directory_name);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
+    let directory_path = resolved_directory.to_path(&workspace_path);
     if !directory_path.is_dir() {
         return Err("Directory to ignore does not exist.".to_string());
     }
@@ -473,9 +525,10 @@ pub fn unignore_directory(
     path: String,
     directory_name: String,
 ) -> Result<WorkspaceMutationResult, String> {
-    validate_direct_child_name(&directory_name)?;
+    resolve_relative_project_directory(&directory_name)?;
 
     let workspace_path = PathBuf::from(path);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
     let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
     workspace
         .ignored_project_directories
@@ -490,10 +543,11 @@ pub fn delete_ignored_directory(
     path: String,
     directory_name: String,
 ) -> Result<WorkspaceMutationResult, String> {
-    validate_direct_child_name(&directory_name)?;
+    let resolved_directory = resolve_relative_project_directory(&directory_name)?;
 
     let workspace_path = PathBuf::from(path);
-    let directory_path = workspace_path.join(&directory_name);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
+    let directory_path = resolved_directory.to_path(&workspace_path);
     if !directory_path.is_dir() {
         return Err("Ignored directory does not exist.".to_string());
     }
@@ -515,6 +569,183 @@ pub fn delete_ignored_directory(
     workspace.updated_at = timestamp();
 
     save_and_summarize(workspace_path, workspace).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn move_project_location(
+    path: String,
+    input: MoveProjectLocationInput,
+) -> Result<WorkspaceMutationResult, String> {
+    let workspace_path = PathBuf::from(path);
+    ensure_system_location_directories(&workspace_path).map_err(|error| error.to_string())?;
+    let current_workspace =
+        load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
+    let mut next_workspace = input.workspace;
+    next_workspace.normalize();
+
+    let Some(current_project) = current_workspace
+        .projects
+        .iter()
+        .find(|project| project.id == input.project_id)
+    else {
+        return Err("Project not found.".to_string());
+    };
+
+    let Some(next_project) = next_workspace
+        .projects
+        .iter()
+        .find(|project| project.id == input.project_id)
+    else {
+        return Err("Project not found in updated workspace.".to_string());
+    };
+
+    validate_direct_child_name(&next_project.directory_name)?;
+    if !workspace_has_location(&next_workspace, &next_project.location_id) {
+        return Err("Project location does not exist.".to_string());
+    }
+
+    let current_directory_path =
+        project_directory_path(&workspace_path, &current_workspace, current_project);
+    let next_directory_path =
+        project_directory_path(&workspace_path, &next_workspace, next_project);
+
+    if current_directory_path != next_directory_path {
+        if !current_directory_path.is_dir() {
+            return Err("Current project directory does not exist.".to_string());
+        }
+
+        if next_directory_path.exists() {
+            return Err(
+                "A directory with that project name already exists in the destination. Rename the project folder before moving it."
+                    .to_string(),
+            );
+        }
+
+        if let Some(parent) = next_directory_path.parent() {
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        fs::rename(&current_directory_path, &next_directory_path)
+            .map_err(|error| error.to_string())?;
+    }
+
+    next_workspace.updated_at = timestamp();
+    save_and_summarize(workspace_path, next_workspace).map_err(|error| error.to_string())
+}
+
+#[derive(Debug)]
+struct ResolvedProjectDirectory {
+    parent_directory_name: Option<String>,
+    directory_name: String,
+}
+
+impl ResolvedProjectDirectory {
+    fn to_path(&self, workspace_path: &Path) -> PathBuf {
+        match &self.parent_directory_name {
+            Some(parent_directory_name) => workspace_path
+                .join(parent_directory_name)
+                .join(&self.directory_name),
+            None => workspace_path.join(&self.directory_name),
+        }
+    }
+}
+
+fn ensure_system_location_directories(workspace_path: &Path) -> io::Result<()> {
+    fs::create_dir_all(workspace_path.join(ARCHIVE_DIRECTORY_NAME))?;
+    fs::create_dir_all(workspace_path.join(ICEBOX_DIRECTORY_NAME))
+}
+
+fn resolve_relative_project_directory(
+    relative_directory_name: &str,
+) -> Result<ResolvedProjectDirectory, String> {
+    let parts = relative_directory_name.split('/').collect::<Vec<_>>();
+    match parts.as_slice() {
+        [directory_name] => {
+            validate_direct_child_name(directory_name)?;
+            if is_system_directory_name(directory_name) {
+                return Err("System directories cannot be imported as projects.".to_string());
+            }
+
+            Ok(ResolvedProjectDirectory {
+                parent_directory_name: None,
+                directory_name: (*directory_name).to_string(),
+            })
+        }
+        [parent_directory_name, directory_name]
+            if is_system_directory_name(parent_directory_name) =>
+        {
+            validate_direct_child_name(directory_name)?;
+            Ok(ResolvedProjectDirectory {
+                parent_directory_name: Some((*parent_directory_name).to_string()),
+                directory_name: (*directory_name).to_string(),
+            })
+        }
+        _ => Err("Directory name must be a workspace project directory.".to_string()),
+    }
+}
+
+fn project_directory_path(
+    workspace_path: &Path,
+    workspace: &WorkspaceFile,
+    project: &Project,
+) -> PathBuf {
+    match system_directory_name_for_location(workspace, &project.location_id) {
+        Some(system_directory_name) => workspace_path
+            .join(system_directory_name)
+            .join(&project.directory_name),
+        None => workspace_path.join(&project.directory_name),
+    }
+}
+
+fn project_relative_directory_name(workspace: &WorkspaceFile, project: &Project) -> String {
+    match system_directory_name_for_location(workspace, &project.location_id) {
+        Some(system_directory_name) => {
+            format!("{system_directory_name}/{}", project.directory_name)
+        }
+        None => project.directory_name.clone(),
+    }
+}
+
+fn system_directory_name_for_location<'a>(
+    workspace: &'a WorkspaceFile,
+    location_id: &str,
+) -> Option<&'a str> {
+    workspace
+        .system_locations
+        .iter()
+        .find(|location| location.id == location_id)
+        .and_then(|location| match location.role.as_str() {
+            "archive" => Some(ARCHIVE_DIRECTORY_NAME),
+            "icebox" => Some(ICEBOX_DIRECTORY_NAME),
+            _ => None,
+        })
+}
+
+fn system_location_id_for_directory(
+    workspace: &WorkspaceFile,
+    parent_directory_name: Option<&str>,
+) -> Option<String> {
+    let role = match parent_directory_name {
+        Some(ARCHIVE_DIRECTORY_NAME) => "archive",
+        Some(ICEBOX_DIRECTORY_NAME) => "icebox",
+        _ => return None,
+    };
+
+    workspace
+        .system_locations
+        .iter()
+        .find(|location| location.role == role)
+        .map(|location| location.id.clone())
+}
+
+fn workspace_has_location(workspace: &WorkspaceFile, location_id: &str) -> bool {
+    workspace
+        .columns
+        .iter()
+        .any(|column| column.id == location_id)
+        || workspace
+            .system_locations
+            .iter()
+            .any(|location| location.id == location_id)
 }
 
 fn save_and_summarize(
@@ -585,6 +816,10 @@ fn validate_direct_child_name(directory_name: &str) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+fn is_system_directory_name(directory_name: &str) -> bool {
+    directory_name == ARCHIVE_DIRECTORY_NAME || directory_name == ICEBOX_DIRECTORY_NAME
 }
 
 fn remember_workspace(app: &AppHandle, workspace_path: &Path) -> io::Result<()> {

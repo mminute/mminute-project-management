@@ -1,4 +1,7 @@
-use crate::domain::workspace_file::{ProjectMarkerFile, WorkspaceFile, PROJECT_MARKER_FILE_NAME};
+use crate::domain::workspace_file::{
+    ProjectMarkerFile, WorkspaceFile, ARCHIVE_DIRECTORY_NAME, ICEBOX_DIRECTORY_NAME,
+    PROJECT_MARKER_FILE_NAME,
+};
 use serde::Serialize;
 use std::fs;
 use std::io;
@@ -27,7 +30,57 @@ pub fn summarize_workspace_directories(
     let mut discovered = Vec::new();
     let mut renamed_directory_candidates = Vec::new();
 
-    for entry in fs::read_dir(workspace_path)? {
+    summarize_project_parent(
+        workspace_path,
+        workspace,
+        None,
+        &mut discovered,
+        &mut renamed_directory_candidates,
+    )?;
+
+    for system_directory_name in [ARCHIVE_DIRECTORY_NAME, ICEBOX_DIRECTORY_NAME] {
+        let system_path = workspace_path.join(system_directory_name);
+        if system_path.is_dir() {
+            summarize_project_parent(
+                &system_path,
+                workspace,
+                Some(system_directory_name),
+                &mut discovered,
+                &mut renamed_directory_candidates,
+            )?;
+        }
+    }
+
+    discovered.sort();
+    renamed_directory_candidates.sort_by(|left, right| {
+        left.project_id
+            .cmp(&right.project_id)
+            .then(left.new_directory_name.cmp(&right.new_directory_name))
+    });
+
+    let mut missing_project_directory_ids = workspace
+        .projects
+        .iter()
+        .filter(|project| !project_directory_path(workspace_path, workspace, project).is_dir())
+        .map(|project| project.id.clone())
+        .collect::<Vec<_>>();
+    missing_project_directory_ids.sort();
+
+    Ok(ReconciliationSummary {
+        discovered_directories: discovered,
+        missing_project_directory_ids,
+        renamed_directory_candidates,
+    })
+}
+
+fn summarize_project_parent(
+    parent_path: &Path,
+    workspace: &WorkspaceFile,
+    parent_directory_name: Option<&str>,
+    discovered: &mut Vec<String>,
+    renamed_directory_candidates: &mut Vec<RenamedDirectoryCandidate>,
+) -> io::Result<()> {
+    for entry in fs::read_dir(parent_path)? {
         let entry = entry?;
         let path = entry.path();
         if !path.is_dir() {
@@ -42,14 +95,19 @@ pub fn summarize_workspace_directories(
             continue;
         };
 
-        let matching_project = workspace
-            .projects
-            .iter()
-            .find(|project| project.directory_name == directory_name);
+        if parent_directory_name.is_none() && is_system_directory_name(&directory_name) {
+            continue;
+        }
+
+        let relative_directory_name =
+            relative_directory_name(parent_directory_name, &directory_name);
+        let matching_project = workspace.projects.iter().find(|project| {
+            project_directory_relative_name(workspace, project) == relative_directory_name
+        });
         let is_ignored = workspace
             .ignored_project_directories
             .iter()
-            .any(|ignored| ignored.directory_name == directory_name);
+            .any(|ignored| ignored.directory_name == relative_directory_name);
 
         if matching_project.is_none() && !is_ignored {
             if let Some(marker) = read_project_marker(&path.join(PROJECT_MARKER_FILE_NAME)) {
@@ -59,11 +117,15 @@ pub fn summarize_workspace_directories(
                         .iter()
                         .find(|project| project.id == marker.project_id)
                     {
-                        if project.directory_name != directory_name {
+                        if project_directory_relative_name(workspace, project)
+                            != relative_directory_name
+                        {
                             renamed_directory_candidates.push(RenamedDirectoryCandidate {
                                 project_id: project.id.clone(),
-                                old_directory_name: project.directory_name.clone(),
-                                new_directory_name: directory_name,
+                                old_directory_name: project_directory_relative_name(
+                                    workspace, project,
+                                ),
+                                new_directory_name: relative_directory_name,
                             });
                             continue;
                         }
@@ -71,30 +133,60 @@ pub fn summarize_workspace_directories(
                 }
             }
 
-            discovered.push(directory_name);
+            discovered.push(relative_directory_name);
         }
     }
 
-    discovered.sort();
-    renamed_directory_candidates.sort_by(|left, right| {
-        left.project_id
-            .cmp(&right.project_id)
-            .then(left.new_directory_name.cmp(&right.new_directory_name))
-    });
+    Ok(())
+}
 
-    let mut missing_project_directory_ids = workspace
-        .projects
+fn project_directory_path(
+    workspace_path: &Path,
+    workspace: &WorkspaceFile,
+    project: &crate::domain::workspace_file::Project,
+) -> std::path::PathBuf {
+    match system_directory_name_for_project(workspace, project) {
+        Some(system_directory_name) => workspace_path
+            .join(system_directory_name)
+            .join(&project.directory_name),
+        None => workspace_path.join(&project.directory_name),
+    }
+}
+
+fn project_directory_relative_name(
+    workspace: &WorkspaceFile,
+    project: &crate::domain::workspace_file::Project,
+) -> String {
+    relative_directory_name(
+        system_directory_name_for_project(workspace, project),
+        &project.directory_name,
+    )
+}
+
+fn system_directory_name_for_project<'a>(
+    workspace: &'a WorkspaceFile,
+    project: &crate::domain::workspace_file::Project,
+) -> Option<&'a str> {
+    workspace
+        .system_locations
         .iter()
-        .filter(|project| !workspace_path.join(&project.directory_name).is_dir())
-        .map(|project| project.id.clone())
-        .collect::<Vec<_>>();
-    missing_project_directory_ids.sort();
+        .find(|location| location.id == project.location_id)
+        .and_then(|location| match location.role.as_str() {
+            "archive" => Some(ARCHIVE_DIRECTORY_NAME),
+            "icebox" => Some(ICEBOX_DIRECTORY_NAME),
+            _ => None,
+        })
+}
 
-    Ok(ReconciliationSummary {
-        discovered_directories: discovered,
-        missing_project_directory_ids,
-        renamed_directory_candidates,
-    })
+fn relative_directory_name(parent_directory_name: Option<&str>, directory_name: &str) -> String {
+    match parent_directory_name {
+        Some(parent_directory_name) => format!("{parent_directory_name}/{directory_name}"),
+        None => directory_name.to_string(),
+    }
+}
+
+fn is_system_directory_name(directory_name: &str) -> bool {
+    directory_name == ARCHIVE_DIRECTORY_NAME || directory_name == ICEBOX_DIRECTORY_NAME
 }
 
 fn read_project_marker(marker_path: &Path) -> Option<ProjectMarkerFile> {
@@ -107,7 +199,7 @@ mod tests {
     use super::*;
     use crate::domain::workspace_file::{
         ChecklistItem, ColumnLocation, IgnoredProjectDirectory, Project, Swimlane, SystemLocation,
-        CURRENT_SCHEMA_VERSION,
+        ARCHIVE_DIRECTORY_NAME, CURRENT_SCHEMA_VERSION, ICEBOX_DIRECTORY_NAME,
     };
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -120,6 +212,58 @@ mod tests {
         let summary = summarize_workspace_directories(test_root.path(), &workspace).unwrap();
 
         assert_eq!(summary.discovered_directories, vec!["ExternalProject"]);
+        assert!(summary.missing_project_directory_ids.is_empty());
+        assert!(summary.renamed_directory_candidates.is_empty());
+    }
+
+    #[test]
+    fn ignores_root_system_directories() {
+        let test_root = TestWorkspaceRoot::new("system-directories");
+        let workspace = workspace_with_projects(Vec::new(), Vec::new());
+        fs::create_dir(test_root.path().join(ARCHIVE_DIRECTORY_NAME)).unwrap();
+        fs::create_dir(test_root.path().join(ICEBOX_DIRECTORY_NAME)).unwrap();
+
+        let summary = summarize_workspace_directories(test_root.path(), &workspace).unwrap();
+
+        assert!(summary.discovered_directories.is_empty());
+        assert!(summary.missing_project_directory_ids.is_empty());
+        assert!(summary.renamed_directory_candidates.is_empty());
+    }
+
+    #[test]
+    fn detects_unknown_directories_inside_system_directories() {
+        let test_root = TestWorkspaceRoot::new("system-unknown-directories");
+        let workspace = workspace_with_projects(Vec::new(), Vec::new());
+        let archive_path = test_root.path().join(ARCHIVE_DIRECTORY_NAME);
+        let icebox_path = test_root.path().join(ICEBOX_DIRECTORY_NAME);
+        fs::create_dir(&archive_path).unwrap();
+        fs::create_dir(&icebox_path).unwrap();
+        fs::create_dir(archive_path.join("ArchivedProject")).unwrap();
+        fs::create_dir(icebox_path.join("IceboxedProject")).unwrap();
+
+        let summary = summarize_workspace_directories(test_root.path(), &workspace).unwrap();
+
+        assert_eq!(
+            summary.discovered_directories,
+            vec!["ARCHIVE/ArchivedProject", "ICEBOX/IceboxedProject"]
+        );
+        assert!(summary.missing_project_directory_ids.is_empty());
+        assert!(summary.renamed_directory_candidates.is_empty());
+    }
+
+    #[test]
+    fn reports_system_location_project_as_present_in_system_directory() {
+        let test_root = TestWorkspaceRoot::new("system-known-directory");
+        let mut project = project("project_a", "ArchivedProject");
+        project.location_id = "archive".to_string();
+        let workspace = workspace_with_projects(vec![project], Vec::new());
+        let archive_path = test_root.path().join(ARCHIVE_DIRECTORY_NAME);
+        fs::create_dir(&archive_path).unwrap();
+        fs::create_dir(archive_path.join("ArchivedProject")).unwrap();
+
+        let summary = summarize_workspace_directories(test_root.path(), &workspace).unwrap();
+
+        assert!(summary.discovered_directories.is_empty());
         assert!(summary.missing_project_directory_ids.is_empty());
         assert!(summary.renamed_directory_candidates.is_empty());
     }
@@ -149,6 +293,21 @@ mod tests {
         let test_root = TestWorkspaceRoot::new("missing-projects");
         let workspace =
             workspace_with_projects(vec![project("project_a", "MissingProject")], Vec::new());
+
+        let summary = summarize_workspace_directories(test_root.path(), &workspace).unwrap();
+
+        assert_eq!(summary.missing_project_directory_ids, vec!["project_a"]);
+        assert!(summary.discovered_directories.is_empty());
+        assert!(summary.renamed_directory_candidates.is_empty());
+    }
+
+    #[test]
+    fn reports_missing_system_location_project_directories() {
+        let test_root = TestWorkspaceRoot::new("missing-system-projects");
+        let mut project = project("project_a", "MissingProject");
+        project.location_id = "archive".to_string();
+        let workspace = workspace_with_projects(vec![project], Vec::new());
+        fs::create_dir(test_root.path().join(ARCHIVE_DIRECTORY_NAME)).unwrap();
 
         let summary = summarize_workspace_directories(test_root.path(), &workspace).unwrap();
 

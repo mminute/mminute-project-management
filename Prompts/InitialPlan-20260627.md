@@ -19,6 +19,7 @@ V1 includes:
 - One active workspace at a time.
 - Workspace data persisted to root-level JSON.
 - Project directories as direct children of the workspace root.
+- Hardcoded `ARCHIVE` and `ICEBOX` workspace directories for archived and iceboxed project folders.
 - Per-project marker files for reconciliation.
 - Kanban board with editable columns.
 - Swimlanes from the first version.
@@ -133,6 +134,13 @@ Each project directory contains:
 <workspace-root>/<project-directory>/.mminute-project.json
 ```
 
+For projects in system locations, the same marker file stays inside the project directory as it moves:
+
+```text
+<workspace-root>/ARCHIVE/<project-directory>/.mminute-project.json
+<workspace-root>/ICEBOX/<project-directory>/.mminute-project.json
+```
+
 The marker file supports reconciliation if a user renames or moves a project directory manually.
 
 Suggested content:
@@ -160,6 +168,21 @@ The root JSON file starts with:
 ```
 
 Backend load should route through a migration function even while only version 1 exists.
+
+### 5.5 System Location Directories
+
+Archive and Icebox have hardcoded directory names at the workspace root:
+
+```text
+<workspace-root>/ARCHIVE
+<workspace-root>/ICEBOX
+```
+
+When a workspace directory is selected for the first time, backend load/create should ensure both directories exist. If either directory already exists, keep it and inspect its direct child folders during reconciliation.
+
+These folder names are independent of the user-editable Icebox and Archive labels. Renaming those labels changes only app/UI labels, not the backing directory names.
+
+`ARCHIVE` and `ICEBOX` are system directories, not projects. Root-level reconciliation must ignore those two directories so they are never flagged as unknown project directories.
 
 ## 6. Data Model
 
@@ -257,6 +280,9 @@ New workspaces should initialize with:
 - The order of the `columns` array is the board column order.
 - Icebox and Archive are stored in `systemLocations`.
 - System locations have stable ids and roles, but editable labels.
+- System location roles map to hardcoded workspace directories:
+  - `archive` maps to `<workspace-root>/ARCHIVE`
+  - `icebox` maps to `<workspace-root>/ICEBOX`
 - A project stores `locationId`, not a status label.
 - At least one regular column must always exist.
 - Columns can be renamed and reordered.
@@ -337,10 +363,14 @@ Compare:
 
 - Projects in `mminute-project-manager.json`
 - Direct child directories in the workspace root
+- Direct child directories in `<workspace-root>/ARCHIVE`
+- Direct child directories in `<workspace-root>/ICEBOX`
 - `.mminute-project.json` files inside project directories
 - Ignored directory records
 
-Nested directories should not be treated as projects.
+Board projects are represented by direct child directories in the workspace root, except for hardcoded system directories `ARCHIVE` and `ICEBOX`. Archived and iceboxed projects are represented by direct child directories inside those respective system directories.
+
+Nested directories deeper than those project directory positions should not be treated as projects.
 
 ### 8.2 Missing Project Directory
 
@@ -361,6 +391,14 @@ If a direct child directory exists but is not in project records or ignored dire
 - Flag it when opening the workspace.
 - Also flag it during live filesystem watching.
 - Ask whether to import it.
+
+Root-level unknown directory detection must ignore `ARCHIVE` and `ICEBOX`.
+
+If an unknown direct child directory exists inside `ARCHIVE` or `ICEBOX`:
+
+- Flag it when opening the workspace.
+- Also flag it during live filesystem watching.
+- Ask whether to import it into the corresponding system location.
 
 Import defaults:
 
@@ -393,6 +431,8 @@ If a known project marker appears under a different direct child directory:
 - Treat this as a likely external rename.
 - Prompt the user to update the project's `directoryName`.
 - Do not silently modify app data without user confirmation.
+
+This applies to project directories at the workspace root and to direct child project directories inside `ARCHIVE` and `ICEBOX`.
 
 ## 9. Filesystem Watching
 
@@ -546,6 +586,10 @@ They use the same card presentation style as the primary board. Cards open the s
 
 Projects in Icebox and Archive retain swimlane and order context. Users move projects into or out of Icebox and Archive from the project detail Location control, not from direct list-card actions in the Icebox or Archive views.
 
+Moving a project into Icebox or Archive should move the corresponding project directory into the hardcoded `ICEBOX` or `ARCHIVE` directory. Moving a project out of Icebox or Archive and back to a board column should move the project directory back to the workspace root.
+
+If the destination already contains a directory with the same name, block the move and ask the user to rename the project directory before trying again. Do not auto-rename or overwrite.
+
 ## 12. Movement And Accessibility
 
 ### 12.1 Pointer Drag/Drop
@@ -692,6 +736,7 @@ open_workspace(path: string): Promise<OpenWorkspaceResult>
 save_workspace(workspace: WorkspaceFileV1): Promise<void>
 create_project(input: CreateProjectInput): Promise<Project>
 rename_project_directory(projectId: string, newDirectoryName: string): Promise<Project>
+move_project_location(input: MoveProjectLocationInput): Promise<Project>
 delete_project(input: DeleteProjectInput): Promise<void>
 open_project_folder(projectId: string): Promise<void>
 import_directory(directoryName: string): Promise<Project>
@@ -791,6 +836,7 @@ Before considering V1 complete, manually verify:
 - Add native directory selection.
 - Implement recent workspace storage.
 - Implement workspace file load/create/save.
+- Ensure hardcoded `ARCHIVE` and `ICEBOX` system directories exist for first-time workspace opens.
 - Add schema version and migration shell.
 - Build launch screen with recent workspace dropdown.
 - Add native File menu item for Open Workspace / Change Workspace.
@@ -801,6 +847,9 @@ Before considering V1 complete, manually verify:
 - Implement project marker read/write.
 - Implement workspace reconciliation.
 - Add unknown directory import prompts.
+- Ignore hardcoded `ARCHIVE` and `ICEBOX` directories during root-level unknown directory detection.
+- Reconcile direct child project folders inside `ARCHIVE` and `ICEBOX`.
+- Prompt to import unknown direct child folders found inside `ARCHIVE` and `ICEBOX`.
 - Add ignored directory records and settings view.
 - Add missing directory handling.
 
@@ -828,6 +877,8 @@ Before considering V1 complete, manually verify:
 - Add keyboard-accessible movement controls.
 - Add keyboard navigation instructions opened from the native Help menu.
 - Support changing project Location in project detail, including Icebox and Archive.
+- Move project directories between workspace root, `ARCHIVE`, and `ICEBOX` when project location changes between board and system locations.
+- Block system-location directory moves when the destination directory name conflicts and ask the user to rename.
 
 ### Phase 7 - Icebox, Archive, Search
 

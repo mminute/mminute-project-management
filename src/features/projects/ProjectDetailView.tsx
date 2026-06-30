@@ -7,6 +7,7 @@ import {
 import { openPath } from "@tauri-apps/plugin-opener";
 import {
   deleteProject,
+  moveProjectLocation,
   renameProjectDirectory,
   saveWorkspace,
   type RenamedDirectoryCandidate,
@@ -79,7 +80,7 @@ export function ProjectDetailView({
   const [isDeletePanelOpen, setIsDeletePanelOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isTitleSaving, setIsTitleSaving] = useState(false);
-  const projectFolderPath = `${workspacePath}/${project.directoryName}`;
+  const projectFolderPath = getProjectFolderPath(workspacePath, workspace, project);
 
   useEffect(() => {
     function handleDocumentPointerDown(event: globalThis.PointerEvent) {
@@ -193,28 +194,27 @@ export function ProjectDetailView({
     endDate,
     dueDate,
     priority,
-    locationId,
     swimlaneId,
     tags,
     checklist,
     blockerProjectIds,
   ]);
 
-  function buildUpdatedWorkspace(titleOverride?: string) {
+  function buildUpdatedWorkspace(overrides: Partial<Project> = {}) {
     return {
       ...workspace,
       projects: workspace.projects.map((workspaceProject) =>
         workspaceProject.id === project.id
           ? {
               ...workspaceProject,
-              title: titleOverride ?? workspaceProject.title,
+              title: overrides.title ?? workspaceProject.title,
               description,
               startDate: startDate || null,
               endDate: endDate || null,
               dueDate: dueDate || null,
               priority: priority || null,
-              locationId,
-              swimlaneId,
+              locationId: overrides.locationId ?? locationId,
+              swimlaneId: overrides.swimlaneId ?? swimlaneId,
               tags: parseTags(tags),
               checklist,
               blockerProjectIds,
@@ -251,7 +251,7 @@ export function ProjectDetailView({
         : "Changing title...",
     );
 
-    const updatedWorkspace = buildUpdatedWorkspace(nextTitle);
+    const updatedWorkspace = buildUpdatedWorkspace({ title: nextTitle });
 
     try {
       await saveWorkspace(workspacePath, updatedWorkspace);
@@ -290,6 +290,31 @@ export function ProjectDetailView({
     } catch (error) {
       setStatus(
         error instanceof Error ? error.message : "Unable to open project folder.",
+      );
+    }
+  }
+
+  async function handleLocationChanged(nextLocationId: string) {
+    const previousLocationId = locationId;
+    const updatedWorkspace = buildUpdatedWorkspace({ locationId: nextLocationId });
+
+    setLocationId(nextLocationId);
+    setStatus("Moving project...");
+
+    try {
+      const result = await moveProjectLocation(workspacePath, {
+        projectId: project.id,
+        workspace: updatedWorkspace,
+      });
+      onWorkspaceChanged(result.workspace);
+      onDiscoveredDirectoriesChanged(result.discoveredDirectories);
+      onMissingProjectDirectoryIdsChanged(result.missingProjectDirectoryIds);
+      onRenamedDirectoryCandidatesChanged(result.renamedDirectoryCandidates);
+      setStatus("Project moved.");
+    } catch (error) {
+      setLocationId(previousLocationId);
+      setStatus(
+        error instanceof Error ? error.message : "Unable to move project.",
       );
     }
   }
@@ -510,7 +535,9 @@ export function ProjectDetailView({
             <span>Location</span>
             <select
               value={locationId}
-              onChange={(event) => setLocationId(event.currentTarget.value)}
+              onChange={(event) =>
+                void handleLocationChanged(event.currentTarget.value)
+              }
             >
               <optgroup label="Board columns">
                 {workspace.columns.map((column) => (
@@ -898,6 +925,26 @@ function truncateMiddle(value: string, maxLength: number) {
   return `${value.slice(0, leadingLength)}...${value.slice(
     value.length - trailingLength,
   )}`;
+}
+
+function getProjectFolderPath(
+  workspacePath: string,
+  workspace: WorkspaceFileV1,
+  project: Project,
+) {
+  const systemLocation = workspace.systemLocations.find(
+    (location) => location.id === project.locationId,
+  );
+
+  if (systemLocation?.role === "archive") {
+    return `${workspacePath}/ARCHIVE/${project.directoryName}`;
+  }
+
+  if (systemLocation?.role === "icebox") {
+    return `${workspacePath}/ICEBOX/${project.directoryName}`;
+  }
+
+  return `${workspacePath}/${project.directoryName}`;
 }
 
 function newBrowserId(prefix: string) {

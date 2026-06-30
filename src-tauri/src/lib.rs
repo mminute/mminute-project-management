@@ -25,6 +25,7 @@ pub fn run() {
             commands::workspace::get_recent_workspaces,
             commands::workspace::ignore_directory,
             commands::workspace::import_directory,
+            commands::workspace::move_project_location,
             commands::workspace::open_workspace,
             commands::workspace::recreate_project_directory,
             commands::workspace::rename_project_directory,

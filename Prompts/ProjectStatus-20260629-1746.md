@@ -23,6 +23,7 @@
 - ✅ Schema version field.
 - ✅ Migration/normalization shell.
 - ✅ Native File menu item for Open Workspace / Change Workspace.
+- ✅ Ensure hardcoded `ARCHIVE` and `ICEBOX` directories exist on first workspace selection.
 
 ## Workspace Data Model
 
@@ -46,8 +47,15 @@
 ## Reconciliation & Directories
 
 - ✅ Direct child folders represent projects.
+- ✅ `ARCHIVE` and `ICEBOX` root directories are treated as hardcoded system directories, not projects.
+- ✅ Root-level reconciliation ignores `ARCHIVE` and `ICEBOX`.
+- ✅ Direct child folders of `ARCHIVE` are treated as archived projects.
+- ✅ Direct child folders of `ICEBOX` are treated as iceboxed projects.
+- ✅ Unknown direct child folders inside `ARCHIVE` are flagged for user confirmation.
+- ✅ Unknown direct child folders inside `ICEBOX` are flagged for user confirmation.
 - ✅ Nested directories are ignored.
 - ✅ Project marker file `.mminute-project.json`.
+- ✅ Project marker file remains with the project directory as it moves between workspace root, `ARCHIVE`, and `ICEBOX`.
 - ✅ Unknown direct child directory detection.
 - ✅ Unknown directory import prompt/action.
 - ✅ Missing project directory detection.
@@ -140,6 +148,10 @@
 - ✅ Icebox/Archive cards reuse board card presentation.
 - ✅ Cards open project detail view.
 - ✅ Projects move into/out of Icebox/Archive from project detail Location control.
+- ✅ Moving a project into Icebox moves its directory into `<workspace-root>/ICEBOX`.
+- ✅ Moving a project into Archive moves its directory into `<workspace-root>/ARCHIVE`.
+- ✅ Moving a project out of Icebox/Archive moves its directory back to the workspace root.
+- ✅ Destination directory conflicts block the move and ask the user to rename.
 - ✅ Editable Icebox/Archive labels.
 - ✅ Top nav reflects edited Icebox/Archive labels.
 - ✅ Search view.

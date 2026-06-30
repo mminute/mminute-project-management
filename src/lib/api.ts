@@ -131,3 +131,18 @@ export function renameProjectDirectory(
     input,
   });
 }
+
+export type MoveProjectLocationInput = {
+  projectId: string;
+  workspace: WorkspaceFileV1;
+};
+
+export function moveProjectLocation(
+  path: string,
+  input: MoveProjectLocationInput,
+) {
+  return invoke<WorkspaceMutationResult>("move_project_location", {
+    path,
+    input,
+  });
+}
