@@ -1,7 +1,7 @@
 [package]
 name = "mminute-project-management"
-version = "0.1.0"
-description = "A Tauri App"
+version = "1.0.0"
+description = "Mminute Project Management"
 authors = ["you"]
 edition = "2021"
 
