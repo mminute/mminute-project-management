@@ -1,25 +1,30 @@
-# Tauri + React + Typescript
+# Mminute Project Management
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Local-first desktop project management app built with Tauri, React, and TypeScript.
 
-## Recommended IDE Setup
+## Development
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+Install dependencies:
 
-## Running
+```sh
+pnpm install
 ```
-Template created! To get started run:
-  cd mminute-project-management
-  pnpm install
-  pnpm tauri android init
-  pnpm tauri ios init
 
-For Desktop development, run:
-  pnpm tauri dev
+Run the desktop app in development:
 
-For Android development, run:
-  pnpm tauri android dev
+```sh
+pnpm tauri dev
+```
 
-For iOS development, run:
-  pnpm tauri ios dev
+Build the frontend:
+
+```sh
+pnpm build
+```
+
+Run backend tests:
+
+```sh
+cd src-tauri
+cargo test
 ```
