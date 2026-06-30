@@ -49,6 +49,10 @@ pub struct Project {
     pub swimlane_id: String,
     pub order: f64,
     pub priority: Option<String>,
+    #[serde(default)]
+    pub start_date: Option<String>,
+    #[serde(default)]
+    pub end_date: Option<String>,
     pub due_date: Option<String>,
     pub tags: Vec<String>,
     pub checklist: Vec<ChecklistItem>,

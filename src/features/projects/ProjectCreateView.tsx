@@ -25,6 +25,8 @@ export function ProjectCreateView({
 }: ProjectCreateViewProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState<Priority | "">("");
   const [tags, setTags] = useState("");
@@ -46,6 +48,8 @@ export function ProjectCreateView({
       const result = await createProject(workspacePath, {
         title,
         description,
+        startDate: startDate || null,
+        endDate: endDate || null,
         dueDate: dueDate || null,
         priority: priority || null,
         tags: parseTags(tags),
@@ -90,6 +94,26 @@ export function ProjectCreateView({
             onChange={(event) => setDescription(event.currentTarget.value)}
           />
         </label>
+
+        <div className="form-grid">
+          <label className="field">
+            <span>Start date</span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.currentTarget.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span>End date</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.currentTarget.value)}
+            />
+          </label>
+        </div>
 
         <div className="form-grid">
           <label className="field">

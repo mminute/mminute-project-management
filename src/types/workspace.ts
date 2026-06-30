@@ -32,6 +32,8 @@ export type Project = {
   swimlaneId: string;
   order: number;
   priority: Priority | null;
+  startDate: string | null;
+  endDate: string | null;
   dueDate: string | null;
   tags: string[];
   checklist: ChecklistItem[];

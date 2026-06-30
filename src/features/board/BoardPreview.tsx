@@ -413,6 +413,13 @@ export function BoardPreview({
     updateProject(project.id, {
       locationId: targetColumn.id,
       order: nextProjectOrder(workspace.projects, targetColumn.id, project.swimlaneId),
+      ...getAutomaticStartDateUpdate(
+        project,
+        project.locationId,
+        targetColumn.id,
+        workspace.columns,
+      ),
+      ...getAutomaticEndDateUpdate(project, targetColumn.id, workspace.columns),
     });
   }
 
@@ -774,6 +781,13 @@ export function BoardPreview({
             locationId: targetColumnId,
             swimlaneId: targetSwimlaneId,
             order: nextOrder,
+            ...getAutomaticStartDateUpdate(
+              project,
+              project.locationId,
+              targetColumnId,
+              workspace.columns,
+            ),
+            ...getAutomaticEndDateUpdate(project, targetColumnId, workspace.columns),
             updatedAt: new Date().toISOString(),
           };
         }),
@@ -1499,6 +1513,48 @@ function moveArrayItem<T>(items: T[], sourceIndex: number, targetIndex: number) 
 
 function clearTextSelection() {
   window.getSelection()?.removeAllRanges();
+}
+
+function getAutomaticStartDateUpdate(
+  project: Project,
+  sourceLocationId: string,
+  targetLocationId: string,
+  columns: WorkspaceFileV1["columns"],
+): Partial<Project> {
+  const firstColumn = columns[0];
+
+  if (
+    !firstColumn ||
+    sourceLocationId !== firstColumn.id ||
+    targetLocationId === firstColumn.id ||
+    project.startDate
+  ) {
+    return {};
+  }
+
+  return { startDate: formatLocalDate(new Date()) };
+}
+
+function getAutomaticEndDateUpdate(
+  project: Project,
+  locationId: string,
+  columns: WorkspaceFileV1["columns"],
+): Partial<Project> {
+  const lastColumn = columns[columns.length - 1];
+
+  if (!lastColumn || locationId !== lastColumn.id || project.endDate) {
+    return {};
+  }
+
+  return { endDate: formatLocalDate(new Date()) };
+}
+
+function formatLocalDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
 function nextProjectOrder(

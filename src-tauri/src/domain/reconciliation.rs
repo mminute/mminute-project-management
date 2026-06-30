@@ -229,6 +229,8 @@ mod tests {
             swimlane_id: "default".to_string(),
             order: 1.0,
             priority: None,
+            start_date: None,
+            end_date: None,
             due_date: None,
             tags: Vec::new(),
             checklist: Vec::<ChecklistItem>::new(),

@@ -46,6 +46,8 @@ export function ProjectDetailView({
   workspacePath,
 }: ProjectDetailViewProps) {
   const [description, setDescription] = useState(project.description);
+  const [startDate, setStartDate] = useState(project.startDate ?? "");
+  const [endDate, setEndDate] = useState(project.endDate ?? "");
   const [dueDate, setDueDate] = useState(project.dueDate ?? "");
   const [priority, setPriority] = useState<Priority | "">(
     project.priority ?? "",
@@ -187,6 +189,8 @@ export function ProjectDetailView({
     return () => window.clearTimeout(autosaveTimer);
   }, [
     description,
+    startDate,
+    endDate,
     dueDate,
     priority,
     locationId,
@@ -205,6 +209,8 @@ export function ProjectDetailView({
               ...workspaceProject,
               title: titleOverride ?? workspaceProject.title,
               description,
+              startDate: startDate || null,
+              endDate: endDate || null,
               dueDate: dueDate || null,
               priority: priority || null,
               locationId,
@@ -450,6 +456,26 @@ export function ProjectDetailView({
             onChange={(event) => setDescription(event.currentTarget.value)}
           />
         </label>
+
+        <div className="form-grid">
+          <label className="field">
+            <span>Start date</span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.currentTarget.value)}
+            />
+          </label>
+
+          <label className="field">
+            <span>End date</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.currentTarget.value)}
+            />
+          </label>
+        </div>
 
         <div className="form-grid">
           <label className="field">

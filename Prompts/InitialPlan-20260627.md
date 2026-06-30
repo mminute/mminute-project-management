@@ -204,6 +204,8 @@ type Project = {
   swimlaneId: string;
   order: number;
   priority: Priority | null;
+  startDate: string | null; // YYYY-MM-DD when set
+  endDate: string | null; // YYYY-MM-DD when set
   dueDate: string | null; // YYYY-MM-DD when set
   tags: string[];
   checklist: ChecklistItem[];
