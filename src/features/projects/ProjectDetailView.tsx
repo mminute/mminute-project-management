@@ -719,7 +719,7 @@ export function ProjectDetailView({
               <p>
                 This selection creates a blocker cycle:
                 {" "}
-                {circularBlockerPath.join(" -> ")}. You can still save it.
+                {circularBlockerPath.join(" -> ")}.
               </p>
             </div>
           ) : null}

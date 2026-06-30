@@ -60,6 +60,8 @@ export function BoardPreview({
   const [dragOverSwimlaneId, setDragOverSwimlaneId] = useState<string | null>(
     null,
   );
+  const [failedWorkspaceSave, setFailedWorkspaceSave] =
+    useState<WorkspaceFileV1 | null>(null);
   const dragSessionRef = useRef<DragSession | null>(null);
   const debouncedSaveTimerRef = useRef<number | null>(null);
   const pendingWorkspaceSaveRef = useRef<WorkspaceFileV1 | null>(null);
@@ -108,10 +110,20 @@ export function BoardPreview({
 
     try {
       await saveWorkspace(workspacePath, updatedWorkspace);
+      setFailedWorkspaceSave(null);
       setStatus("Board saved.");
     } catch (error) {
+      setFailedWorkspaceSave(updatedWorkspace);
       setStatus(error instanceof Error ? error.message : "Unable to save board.");
     }
+  }
+
+  function handleSaveRetried() {
+    if (!failedWorkspaceSave) {
+      return;
+    }
+
+    void saveBoardWorkspace(failedWorkspaceSave);
   }
 
   useLayoutEffect(() => {
@@ -851,9 +863,20 @@ export function BoardPreview({
         >
           Add Swimlane
         </button>
-        <p className="status-line" role="status">
-          {status}
-        </p>
+        <div className="board-save-status">
+          <p className="status-line" role="status">
+            {status}
+          </p>
+          {failedWorkspaceSave ? (
+            <button
+              className="secondary-button compact-button"
+              onClick={handleSaveRetried}
+              type="button"
+            >
+              Retry
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div
