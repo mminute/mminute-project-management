@@ -78,6 +78,7 @@ export function deleteIgnoredDirectory(path: string, directoryName: string) {
 export type CreateProjectInput = {
   title: string;
   description: string;
+  swimlaneId: string | null;
   startDate: string | null;
   endDate: string | null;
   dueDate: string | null;

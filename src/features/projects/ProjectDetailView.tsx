@@ -19,7 +19,7 @@ import {
   type WorkspaceFileV1,
 } from "../../types/workspace";
 
-const priorityOptions: Priority[] = ["P0", "P1", "P2", "P3", "P4"];
+const priorityOptions: Priority[] = ["P1", "P2", "P3", "P4"];
 
 type ProjectDetailViewProps = {
   onBack: () => void;

@@ -237,6 +237,7 @@ function renderView({
             onWorkspaceChanged(updatedWorkspace);
             onNavigate("board");
           }}
+          workspace={workspace}
           workspacePath={workspacePath}
         />
       );
