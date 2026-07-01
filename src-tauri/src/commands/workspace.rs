@@ -51,6 +51,7 @@ pub struct WorkspaceMutationResult {
 pub struct CreateProjectInput {
     pub title: String,
     pub description: String,
+    pub swimlane_id: Option<String>,
     pub start_date: Option<String>,
     pub end_date: Option<String>,
     pub due_date: Option<String>,
@@ -158,6 +159,21 @@ pub fn create_project(
     let mut workspace = load_workspace_file(&workspace_path).map_err(|error| error.to_string())?;
     let now = timestamp();
     let project_id = new_id("project");
+    let swimlane_id = match input.swimlane_id.as_deref() {
+        Some(submitted_swimlane_id) => workspace
+            .swimlanes
+            .iter()
+            .find(|swimlane| swimlane.id == submitted_swimlane_id)
+            .map(|swimlane| swimlane.id.clone())
+            .ok_or_else(|| "Selected swimlane was not found.".to_string())?,
+        None => workspace
+            .swimlanes
+            .iter()
+            .find(|swimlane| swimlane.is_default)
+            .or_else(|| workspace.swimlanes.first())
+            .map(|swimlane| swimlane.id.clone())
+            .ok_or_else(|| "Workspace must have at least one swimlane.".to_string())?,
+    };
     let project = Project {
         id: project_id.clone(),
         title: title.to_string(),
@@ -168,13 +184,7 @@ pub fn create_project(
             .first()
             .map(|column| column.id.clone())
             .ok_or_else(|| "Workspace must have at least one column.".to_string())?,
-        swimlane_id: workspace
-            .swimlanes
-            .iter()
-            .find(|swimlane| swimlane.is_default)
-            .or_else(|| workspace.swimlanes.first())
-            .map(|swimlane| swimlane.id.clone())
-            .ok_or_else(|| "Workspace must have at least one swimlane.".to_string())?,
+        swimlane_id,
         order: next_project_order(&workspace),
         priority: input.priority,
         start_date: input.start_date,

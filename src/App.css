@@ -40,6 +40,7 @@ p {
 }
 
 .app-shell {
+  height: 100vh;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -241,6 +242,7 @@ p {
 
 .app-main {
   flex: 1;
+  min-height: 0;
   padding: 24px;
   overflow: auto;
 }
@@ -393,6 +395,35 @@ p {
   font-size: 0.82rem;
 }
 
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #c9c3b8;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.segmented-control button {
+  min-height: 28px;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: transparent;
+  color: #40484f;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.segmented-control button:hover {
+  background: #eeeae2;
+}
+
+.segmented-control button[aria-pressed="true"] {
+  background: #1f4e5f;
+  color: #ffffff;
+}
+
 .project-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -405,13 +436,27 @@ p {
 }
 
 .board-grid {
-  display: grid;
   grid-template-columns: minmax(128px, 0.6fr) repeat(4, minmax(168px, 1fr));
-  gap: 1px;
-  overflow-x: auto;
   border: 1px solid #d9d4ca;
   border-radius: 8px;
   background: #d9d4ca;
+}
+
+.board-header-row,
+.board-body-grid {
+  display: grid;
+  gap: 1px;
+}
+
+.board-header-row {
+  position: sticky;
+  top: -24px;
+  z-index: 5;
+  box-shadow: 0 1px 0 #d9d4ca;
+}
+
+.board-body-grid {
+  margin-top: 1px;
 }
 
 .board-corner,
@@ -541,6 +586,25 @@ p {
   align-items: flex-start;
 }
 
+.swimlane-heading .header-actions {
+  width: 100%;
+}
+
+.swimlane-actions {
+  display: grid;
+  gap: 6px;
+}
+
+.swimlane-action-row {
+  display: flex;
+  gap: 4px;
+}
+
+.swimlane-heading .header-actions button {
+  min-width: 26px;
+  padding: 0 6px;
+}
+
 .swimlane-label {
   width: 100%;
   flex: 1;
@@ -551,6 +615,7 @@ p {
 }
 
 .board-cell {
+  min-width: 0;
   display: grid;
   align-content: start;
   gap: 10px;
@@ -565,6 +630,7 @@ p {
 }
 
 .project-card {
+  min-width: 0;
   min-height: 116px;
   display: flex;
   flex-direction: column;
@@ -579,6 +645,10 @@ p {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+.card-content {
+  min-width: 0;
 }
 
 .project-card-draggable {
@@ -615,15 +685,20 @@ p {
 .project-card h3 {
   margin-bottom: 4px;
   font-size: 0.98rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .project-card p {
   color: #53616a;
   font-size: 0.86rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .card-meta {
   width: fit-content;
+  max-width: 100%;
   border-radius: 999px;
   padding: 3px 8px;
   background: #ecf1f2;
@@ -632,11 +707,36 @@ p {
   font-weight: 650;
 }
 
+.priority-p1 {
+  background: #b33a32;
+  color: #ffffff;
+}
+
+.priority-p2 {
+  background: #c76622;
+  color: #ffffff;
+}
+
+.priority-p3 {
+  background: #d3a21b;
+  color: #2f2708;
+}
+
+.priority-p4 {
+  background: #dcecf7;
+  color: #265776;
+}
+
 .card-meta-row,
 .tag-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.card-footer {
+  display: grid;
+  gap: 10px;
 }
 
 .card-actions {
@@ -668,12 +768,77 @@ p {
 
 .tag {
   width: fit-content;
+  max-width: 100%;
   border-radius: 6px;
   padding: 2px 7px;
   background: #f4ead9;
   color: #5f503b;
   font-size: 0.76rem;
   font-weight: 650;
+}
+
+.board-grid-compact .board-cell {
+  gap: 6px;
+  min-height: 112px;
+  padding: 7px;
+}
+
+.board-grid-compact .project-card {
+  min-height: 76px;
+  gap: 7px;
+  padding: 8px;
+}
+
+.board-grid-compact .card-actions {
+  gap: 3px;
+}
+
+.board-grid-compact .card-actions button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 0.68rem;
+}
+
+.board-grid-compact .project-card h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 2px;
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+
+.board-grid-compact .project-card p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.board-grid-compact .card-meta,
+.board-grid-compact .tag {
+  padding: 2px 6px;
+  font-size: 0.68rem;
+}
+
+.board-grid-compact .card-meta-row,
+.board-grid-compact .tag-row {
+  gap: 4px;
+}
+
+.board-grid-compact .card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.board-grid-compact .card-meta-row,
+.board-grid-compact .tag-row {
+  display: contents;
 }
 
 .instruction-list {

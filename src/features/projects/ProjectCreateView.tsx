@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { createProject, type RenamedDirectoryCandidate } from "../../lib/api";
 import { type Priority, type WorkspaceFileV1 } from "../../types/workspace";
 
-const priorityOptions: Priority[] = ["P0", "P1", "P2", "P3", "P4"];
+const priorityOptions: Priority[] = ["P1", "P2", "P3", "P4"];
 
 type ProjectCreateViewProps = {
   onCancel: () => void;
@@ -12,6 +12,7 @@ type ProjectCreateViewProps = {
     candidates: RenamedDirectoryCandidate[],
   ) => void;
   onProjectCreated: (workspace: WorkspaceFileV1) => void;
+  workspace: WorkspaceFileV1;
   workspacePath: string;
 };
 
@@ -21,10 +22,16 @@ export function ProjectCreateView({
   onMissingProjectDirectoryIdsChanged,
   onRenamedDirectoryCandidatesChanged,
   onProjectCreated,
+  workspace,
   workspacePath,
 }: ProjectCreateViewProps) {
+  const defaultSwimlaneId =
+    workspace.swimlanes.find((swimlane) => swimlane.isDefault)?.id ??
+    workspace.swimlanes[0]?.id ??
+    "";
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [swimlaneId, setSwimlaneId] = useState(defaultSwimlaneId);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -48,6 +55,7 @@ export function ProjectCreateView({
       const result = await createProject(workspacePath, {
         title,
         description,
+        swimlaneId: swimlaneId || null,
         startDate: startDate || null,
         endDate: endDate || null,
         dueDate: dueDate || null,
@@ -142,6 +150,21 @@ export function ProjectCreateView({
             </select>
           </label>
         </div>
+
+        <label className="field">
+          <span>Swimlane</span>
+          <select
+            disabled={workspace.swimlanes.length === 0}
+            value={swimlaneId}
+            onChange={(event) => setSwimlaneId(event.currentTarget.value)}
+          >
+            {workspace.swimlanes.map((swimlane) => (
+              <option key={swimlane.id} value={swimlane.id}>
+                {swimlane.label || "Default swimlane"}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <label className="field">
           <span>Tags</span>

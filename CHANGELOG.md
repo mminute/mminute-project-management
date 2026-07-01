@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0
+
+- Added swimlane selection during project creation so new projects can be placed directly into the intended board lane.
+- Added a Default/Compact board density control for project cards, with compact cards using tighter spacing and one-line title/description truncation.
+- Added sticky Kanban column headers for long boards.
+- Added Escape-to-cancel behavior for project, column, and swimlane drag-and-drop.
+- Improved board card layout with safer wrapping for long titles/descriptions and single-line compact metadata/tag display.
+- Updated board priority display by hiding empty priority values, removing P0 from priority options, and color-coding P1-P4 priority pills.
+- Polished board controls by moving density controls to the right side, hiding routine board save status text, and keeping swimlane action buttons contained within the swimlane column.
+
 ## v1.0
 
 - Added local-first workspace management where each workspace is a user-selected directory with app data stored in `mminute-project-manager.json` at the workspace root.

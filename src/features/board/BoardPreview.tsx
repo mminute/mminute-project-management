@@ -31,6 +31,8 @@ type PersistOptions = {
   debounce?: boolean;
 };
 
+type BoardDensity = "default" | "compact";
+
 type BoardPreviewProps = {
   onCreateProject: () => void;
   onOpenProject: (projectId: string) => void;
@@ -48,6 +50,7 @@ export function BoardPreview({
 }: BoardPreviewProps) {
   const [status, setStatus] = useState("Board ready.");
   const [modalState, setModalState] = useState<BoardModalState>(null);
+  const [boardDensity, setBoardDensity] = useState<BoardDensity>("default");
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<BoardDropTarget | null>(
     null,
@@ -69,6 +72,7 @@ export function BoardPreview({
   const suppressNextCardClickIdRef = useRef<string | null>(null);
   const isStructureDragging = draggedColumnId !== null || draggedSwimlaneId !== null;
   const isProjectDragging = draggedProjectId !== null;
+  const boardGridTemplateColumns = `minmax(128px, 0.6fr) repeat(${workspace.columns.length}, minmax(168px, 1fr))`;
 
   function persistWorkspace(
     updatedWorkspace: WorkspaceFileV1,
@@ -539,6 +543,7 @@ export function BoardPreview({
     window.addEventListener("pointermove", handleWindowPointerMoved);
     window.addEventListener("pointerup", handleWindowPointerReleased);
     window.addEventListener("pointercancel", handleWindowPointerCanceled);
+    window.addEventListener("keydown", handleWindowDragKeyDown);
   }
 
   function handleWindowPointerMoved(event: PointerEvent) {
@@ -616,15 +621,29 @@ export function BoardPreview({
   }
 
   function handleWindowPointerCanceled() {
-    removePointerDragListeners();
-    dragSessionRef.current = null;
-    handlePointerDragEnded();
+    cancelPointerDrag();
+  }
+
+  function handleWindowDragKeyDown(event: KeyboardEvent) {
+    if (event.key !== "Escape") {
+      return;
+    }
+
+    event.preventDefault();
+    cancelPointerDrag();
   }
 
   function removePointerDragListeners() {
     window.removeEventListener("pointermove", handleWindowPointerMoved);
     window.removeEventListener("pointerup", handleWindowPointerReleased);
     window.removeEventListener("pointercancel", handleWindowPointerCanceled);
+    window.removeEventListener("keydown", handleWindowDragKeyDown);
+  }
+
+  function cancelPointerDrag() {
+    removePointerDragListeners();
+    dragSessionRef.current = null;
+    handlePointerDragEnded();
   }
 
   function updatePointerDragState(
@@ -878,9 +897,27 @@ export function BoardPreview({
           Add Swimlane
         </button>
         <div className="board-save-status">
-          <p className="status-line" role="status">
-            {status}
-          </p>
+          <div className="segmented-control" aria-label="Card density">
+            <button
+              aria-pressed={boardDensity === "default"}
+              onClick={() => setBoardDensity("default")}
+              type="button"
+            >
+              Default
+            </button>
+            <button
+              aria-pressed={boardDensity === "compact"}
+              onClick={() => setBoardDensity("compact")}
+              type="button"
+            >
+              Compact
+            </button>
+          </div>
+          {failedWorkspaceSave ? (
+            <p className="status-line" role="status">
+              {status}
+            </p>
+          ) : null}
           {failedWorkspaceSave ? (
             <button
               className="secondary-button compact-button"
@@ -898,109 +935,124 @@ export function BoardPreview({
           "board-grid",
           isStructureDragging ? "board-grid-structure-dragging" : "",
           isProjectDragging ? "board-grid-project-dragging" : "",
+          boardDensity === "compact" ? "board-grid-compact" : "",
         ]
           .filter(Boolean)
           .join(" ")}
         role="table"
         aria-label="Kanban board"
-        style={{
-          gridTemplateColumns: `minmax(128px, 0.6fr) repeat(${workspace.columns.length}, minmax(168px, 1fr))`,
-        }}
+        style={{ gridTemplateColumns: boardGridTemplateColumns }}
       >
-        <div className="board-corner" role="columnheader">
-          Swimlane
-        </div>
-        {workspace.columns.map((column, columnIndex) => (
-          <div
-            className={[
-              "column-heading",
-              "structure-draggable",
-              draggedColumnId === column.id ? "structure-dragging" : "",
-              dragOverColumnId === column.id ? "structure-drop-target" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            data-column-heading-id={column.id}
-            key={column.id}
-            onPointerDown={(event) => handleColumnDragStarted(column.id, event)}
-            role="columnheader"
-          >
-            <span>{column.label}</span>
-            <div className="header-actions">
-              <button
-                aria-label={`Move ${column.label} left`}
-                disabled={columnIndex === 0}
-                onClick={() => handleColumnMoved(column.id, -1)}
-                type="button"
-              >
-                &lt;
-              </button>
-              <button
-                aria-label={`Move ${column.label} right`}
-                disabled={columnIndex === workspace.columns.length - 1}
-                onClick={() => handleColumnMoved(column.id, 1)}
-                type="button"
-              >
-                &gt;
-              </button>
-              <button
-                aria-label={`Rename ${column.label}`}
-                onClick={() => handleColumnRenamed(column.id, column.label)}
-                type="button"
-              >
-                Edit
-              </button>
-              <button
-                aria-label={`Delete ${column.label}`}
-                disabled={workspace.columns.length <= 1}
-                onClick={() => handleColumnDeleteRequested(column.id)}
-                type="button"
-              >
-                Del
-              </button>
-            </div>
+        <div
+          className="board-header-row"
+          role="row"
+          style={{ gridTemplateColumns: boardGridTemplateColumns }}
+        >
+          <div className="board-corner" role="columnheader">
+            Swimlane
           </div>
-        ))}
+          {workspace.columns.map((column, columnIndex) => (
+            <div
+              className={[
+                "column-heading",
+                "structure-draggable",
+                draggedColumnId === column.id ? "structure-dragging" : "",
+                dragOverColumnId === column.id ? "structure-drop-target" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              data-column-heading-id={column.id}
+              key={column.id}
+              onPointerDown={(event) => handleColumnDragStarted(column.id, event)}
+              role="columnheader"
+            >
+              <span>{column.label}</span>
+              <div className="header-actions">
+                <button
+                  aria-label={`Move ${column.label} left`}
+                  disabled={columnIndex === 0}
+                  onClick={() => handleColumnMoved(column.id, -1)}
+                  type="button"
+                >
+                  &lt;
+                </button>
+                <button
+                  aria-label={`Move ${column.label} right`}
+                  disabled={columnIndex === workspace.columns.length - 1}
+                  onClick={() => handleColumnMoved(column.id, 1)}
+                  type="button"
+                >
+                  &gt;
+                </button>
+                <button
+                  aria-label={`Rename ${column.label}`}
+                  onClick={() => handleColumnRenamed(column.id, column.label)}
+                  type="button"
+                >
+                  Edit
+                </button>
+                <button
+                  aria-label={`Delete ${column.label}`}
+                  disabled={workspace.columns.length <= 1}
+                  onClick={() => handleColumnDeleteRequested(column.id)}
+                  type="button"
+                >
+                  Del
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
 
-        {workspace.swimlanes.map((swimlane, swimlaneIndex) => (
-          <BoardSwimlane
-            columns={workspace.columns}
-            key={swimlane.id}
-            label={getVisibleSwimlaneLabel(swimlane)}
-            onMoveDown={() => handleSwimlaneMoved(swimlane.id, 1)}
-            onMoveUp={() => handleSwimlaneMoved(swimlane.id, -1)}
-            rowLabel={swimlane.label || "Default swimlane"}
-            canMoveDown={swimlaneIndex < workspace.swimlanes.length - 1}
-            canMoveUp={swimlaneIndex > 0}
-            isDefault={swimlane.isDefault}
-            onDelete={() =>
-              handleSwimlaneDeleteRequested(swimlane.id, swimlane.isDefault)
-            }
-            onRename={() =>
-              handleSwimlaneRenamed(swimlane.id, swimlane.label)
-            }
-            onOpenProject={handleProjectOpened}
-            onMoveProjectDown={(project) => handleProjectOrderMoved(project, 1)}
-            onMoveProjectLeft={(project) => handleProjectColumnMoved(project, -1)}
-            onMoveProjectRight={(project) => handleProjectColumnMoved(project, 1)}
-            onMoveProjectUp={(project) => handleProjectOrderMoved(project, -1)}
-            onMoveProjectSwimlaneDown={(project) =>
-              handleProjectSwimlaneMoved(project, 1)
-            }
-            onMoveProjectSwimlaneUp={(project) =>
-              handleProjectSwimlaneMoved(project, -1)
-            }
-            onKeyboardMove={(projectId) => queueCardFocus(projectId)}
-            draggedProjectId={draggedProjectId}
-            dragOverTarget={dragOverTarget}
-            draggedSwimlaneId={draggedSwimlaneId}
-            dragOverSwimlaneId={dragOverSwimlaneId}
-            onProjectDragStarted={handleProjectDragStarted}
-            onSwimlaneDragStarted={handleSwimlaneDragStarted}
-            projects={workspace.projects}
-            swimlaneId={swimlane.id}
-          />
-        ))}
+        <div
+          className="board-body-grid"
+          role="rowgroup"
+          style={{ gridTemplateColumns: boardGridTemplateColumns }}
+        >
+          {workspace.swimlanes.map((swimlane, swimlaneIndex) => (
+            <BoardSwimlane
+              columns={workspace.columns}
+              key={swimlane.id}
+              label={getVisibleSwimlaneLabel(swimlane)}
+              onMoveDown={() => handleSwimlaneMoved(swimlane.id, 1)}
+              onMoveUp={() => handleSwimlaneMoved(swimlane.id, -1)}
+              rowLabel={swimlane.label || "Default swimlane"}
+              canMoveDown={swimlaneIndex < workspace.swimlanes.length - 1}
+              canMoveUp={swimlaneIndex > 0}
+              isDefault={swimlane.isDefault}
+              onDelete={() =>
+                handleSwimlaneDeleteRequested(swimlane.id, swimlane.isDefault)
+              }
+              onRename={() =>
+                handleSwimlaneRenamed(swimlane.id, swimlane.label)
+              }
+              onOpenProject={handleProjectOpened}
+              onMoveProjectDown={(project) => handleProjectOrderMoved(project, 1)}
+              onMoveProjectLeft={(project) =>
+                handleProjectColumnMoved(project, -1)
+              }
+              onMoveProjectRight={(project) =>
+                handleProjectColumnMoved(project, 1)
+              }
+              onMoveProjectUp={(project) => handleProjectOrderMoved(project, -1)}
+              onMoveProjectSwimlaneDown={(project) =>
+                handleProjectSwimlaneMoved(project, 1)
+              }
+              onMoveProjectSwimlaneUp={(project) =>
+                handleProjectSwimlaneMoved(project, -1)
+              }
+              onKeyboardMove={(projectId) => queueCardFocus(projectId)}
+              draggedProjectId={draggedProjectId}
+              dragOverTarget={dragOverTarget}
+              draggedSwimlaneId={draggedSwimlaneId}
+              dragOverSwimlaneId={dragOverSwimlaneId}
+              onProjectDragStarted={handleProjectDragStarted}
+              onSwimlaneDragStarted={handleSwimlaneDragStarted}
+              projects={workspace.projects}
+              swimlaneId={swimlane.id}
+            />
+          ))}
+        </div>
       </div>
 
       {modalState ? (
@@ -1212,34 +1264,38 @@ function BoardSwimlane({
         onPointerDown={(event) => onSwimlaneDragStarted(swimlaneId, event)}
         role="rowheader"
       >
-        <div className="header-actions">
-          <button
-            aria-label={`Move ${rowLabel} up`}
-            disabled={!canMoveUp}
-            onClick={onMoveUp}
-            type="button"
-          >
-            ^
-          </button>
-          <button
-            aria-label={`Move ${rowLabel} down`}
-            disabled={!canMoveDown}
-            onClick={onMoveDown}
-            type="button"
-          >
-            v
-          </button>
-          <button aria-label={`Rename ${rowLabel}`} onClick={onRename} type="button">
-            Edit
-          </button>
-          <button
-            aria-label={`Delete ${rowLabel}`}
-            disabled={isDefault}
-            onClick={onDelete}
-            type="button"
-          >
-            Del
-          </button>
+        <div className="header-actions swimlane-actions">
+          <div className="swimlane-action-row">
+            <button
+              aria-label={`Move ${rowLabel} up`}
+              disabled={!canMoveUp}
+              onClick={onMoveUp}
+              type="button"
+            >
+              ^
+            </button>
+            <button
+              aria-label={`Move ${rowLabel} down`}
+              disabled={!canMoveDown}
+              onClick={onMoveDown}
+              type="button"
+            >
+              v
+            </button>
+          </div>
+          <div className="swimlane-action-row">
+            <button aria-label={`Rename ${rowLabel}`} onClick={onRename} type="button">
+              Edit
+            </button>
+            <button
+              aria-label={`Delete ${rowLabel}`}
+              disabled={isDefault}
+              onClick={onDelete}
+              type="button"
+            >
+              Del
+            </button>
+          </div>
         </div>
         <span className="swimlane-label">{label}</span>
       </div>
@@ -1473,33 +1529,39 @@ export function ProjectCard({
           </button>
         </div>
       ) : null}
-      <div>
+      <div className="card-content">
         <h3>{project.title}</h3>
         {project.description ? <p>{project.description}</p> : null}
       </div>
 
-      <div className="card-meta-row">
-        <span className="card-meta">{project.priority ?? "No priority"}</span>
-        {project.dueDate ? <span className="card-meta">{project.dueDate}</span> : null}
-        {project.blockerProjectIds.length > 0 ? (
-          <span className="card-meta">Blocked</span>
-        ) : null}
-        {project.checklist.length > 0 ? (
-          <span className="card-meta">
-            {completedChecklistItems}/{project.checklist.length}
-          </span>
+      <div className="card-footer">
+        <div className="card-meta-row">
+          {project.priority ? (
+            <span className={`card-meta priority-${project.priority.toLowerCase()}`}>
+              {project.priority}
+            </span>
+          ) : null}
+          {project.dueDate ? <span className="card-meta">{project.dueDate}</span> : null}
+          {project.blockerProjectIds.length > 0 ? (
+            <span className="card-meta">Blocked</span>
+          ) : null}
+          {project.checklist.length > 0 ? (
+            <span className="card-meta">
+              {completedChecklistItems}/{project.checklist.length}
+            </span>
+          ) : null}
+        </div>
+
+        {project.tags.length > 0 ? (
+          <div className="tag-row" aria-label="Tags">
+            {project.tags.map((tag) => (
+              <span className="tag" key={tag}>
+                {tag}
+              </span>
+            ))}
+          </div>
         ) : null}
       </div>
-
-      {project.tags.length > 0 ? (
-        <div className="tag-row" aria-label="Tags">
-          {project.tags.map((tag) => (
-            <span className="tag" key={tag}>
-              {tag}
-            </span>
-          ))}
-        </div>
-      ) : null}
     </article>
   );
 }
