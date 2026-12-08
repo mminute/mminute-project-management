@@ -4,7 +4,7 @@ import {
   useState,
   type PointerEvent,
 } from "react";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   deleteProject,
   moveProjectLocation,
@@ -285,7 +285,7 @@ export function ProjectDetailView({
 
   async function handleOpenFolder() {
     try {
-      await openPath(projectFolderPath);
+      await revealItemInDir(projectFolderPath);
       setStatus("Project folder opened.");
     } catch (error) {
       setStatus(
